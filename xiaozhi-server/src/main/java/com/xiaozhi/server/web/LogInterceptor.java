@@ -117,7 +117,7 @@ public class LogInterceptor implements HandlerInterceptor {
 
     private String buildRequestPath(HttpServletRequest request) {
         String queryString = request.getQueryString();
-        if (queryString == null || queryString.isBlank()) {
+        if (queryString == null || queryString.isBlank() || request.getRequestURI().endsWith("/screenshot-upload")) {
             return request.getRequestURI();
         }
         return request.getRequestURI() + "?" + queryString;

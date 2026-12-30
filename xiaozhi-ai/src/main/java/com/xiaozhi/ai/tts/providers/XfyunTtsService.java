@@ -3,13 +3,16 @@ package com.xiaozhi.ai.tts.providers;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.file.Path;
+import java.util.Base64;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.xiaozhi.ai.tts.TtsFailedException;
 import com.xiaozhi.ai.tts.TtsRetryPolicy;
-import com.xiaozhi.ai.tts.TtsService;
+import com.xiaozhi.ai.tts.StreamingTtsService;
+import java.util.function.Consumer;
 import com.xiaozhi.ai.tts.XiaozhiTtsOptions;
 import com.xiaozhi.common.model.bo.ConfigBO;
 
@@ -24,7 +27,7 @@ import lombok.extern.slf4j.Slf4j;
  * 讯飞语音合成服务
  */
 @Slf4j
-public class XfyunTtsService implements TtsService {
+public class XfyunTtsService implements StreamingTtsService {
     private static final String PROVIDER_NAME = "xfyun";
     private static final long RECOGNITION_TIMEOUT_MS = 60_000;
 
@@ -79,6 +82,55 @@ public class XfyunTtsService implements TtsService {
                 .speed(toXfyunScale(getSpeed()))
                 .pitch(toXfyunScale(getPitch()))
                 .build();
+    }
+
+    @Override
+    public void streamPcm(String text, Consumer<byte[]> output) throws Exception {
+        TtsClient client = buildClient("raw");
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        try {
+            client.send(text, new AbstractTtsWebSocketListener() {
+                @Override
+                public void onMessage(WebSocket socket, String message) {
+                    try {
+                        TtsResponse response = JSON.fromJson(message, TtsResponse.class);
+                        if (response.getCode() != 0 || response.getData() == null) {
+                            onBusinessFail(socket, response);
+                            return;
+                        }
+                        var data = response.getData();
+                        if (data.getAudio() != null && !data.getAudio().isEmpty()) {
+                            output.accept(Base64.getDecoder().decode(data.getAudio()));
+                        }
+                        if (Integer.valueOf(2).equals(data.getStatus())) {
+                            done.complete(null);
+                        }
+                    } catch (RuntimeException e) {
+                        done.completeExceptionally(e);
+                    }
+                }
+
+                @Override
+                public void onSuccess(byte[] bytes) {
+                    done.complete(null);
+                }
+
+                @Override
+                public void onFail(WebSocket socket, Throwable error, Response response) {
+                    done.completeExceptionally(error);
+                }
+
+                @Override
+                public void onBusinessFail(WebSocket socket, TtsResponse response) {
+                    done.completeExceptionally(new TtsFailedException("讯飞合成错误 " + response.getCode()));
+                }
+            });
+            done.get(RECOGNITION_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } finally {
+            if (client.getWebSocket() != null) {
+                client.getWebSocket().cancel();
+            }
+        }
     }
 
     private boolean sendRequest(String text, File file) throws Exception {

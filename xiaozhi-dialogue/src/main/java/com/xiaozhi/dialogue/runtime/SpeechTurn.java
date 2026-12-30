@@ -30,6 +30,19 @@ public final class SpeechTurn {
     private boolean finalAnnounced;
 
     private volatile UserSpeechAudio audio;
+    private final boolean speakerConsent;
+
+    public SpeechTurn() {
+        this(false);
+    }
+
+    public SpeechTurn(boolean speakerConsent) {
+        this.speakerConsent = speakerConsent;
+    }
+
+    public boolean hasSpeakerConsent() {
+        return speakerConsent;
+    }
 
     public Segment newSegment(Sinks.Many<byte[]> sink) {
         Segment segment = new Segment(sink);

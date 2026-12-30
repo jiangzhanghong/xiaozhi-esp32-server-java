@@ -1,5 +1,6 @@
 package com.xiaozhi.communication.auth;
 
+import com.xiaozhi.common.model.bo.DeviceBO;
 import com.xiaozhi.utils.DateUtils;
 import com.xiaozhi.utils.HmacSha256;
 import com.xiaozhi.utils.HmacSha256.Encoding;
@@ -68,6 +69,11 @@ public class DeviceAuthService {
     /** 白名单设备免 token 接入 */
     public boolean isAllowedDevice(String deviceId) {
         return deviceId != null && allowedDevices.contains(deviceId.toLowerCase(Locale.ROOT));
+    }
+
+    /** 主动播报和说话人识别只能用于实际校验了设备令牌的实体连接。 */
+    public boolean requiresDeviceToken(String deviceId) {
+        return isEnabled() && DeviceBO.isMacAddress(deviceId) && !isAllowedDevice(deviceId);
     }
 
     /** 未配置 secret 时返回空串（保持 OTA 原有行为） */

@@ -47,6 +47,7 @@ export default {
   },
   upload: '/file/upload',
   memory: {
+    root: '/memory',
     summary: '/memory/summary',
   },
   chat: {

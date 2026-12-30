@@ -13,6 +13,7 @@ import com.xiaozhi.common.model.bo.ConfigBO;
 import com.xiaozhi.common.model.bo.DeviceBO;
 import com.xiaozhi.common.model.bo.RoleBO;
 import com.xiaozhi.device.service.DeviceService;
+import com.xiaozhi.message.service.ChatKnowledgeService;
 import com.xiaozhi.role.service.RoleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,6 +68,8 @@ class TextChatAndVisionServiceTest {
     private ChatModel chatModel;
     @Mock
     private VisionService visionService;
+    @Mock
+    private ChatKnowledgeService knowledge;
 
     @Spy
     private ModelTimeoutPolicy modelTimeoutPolicy =
@@ -81,6 +84,27 @@ class TextChatAndVisionServiceTest {
     void setUp() {
         role.setRoleId(1);
         role.setRoleDesc("测试角色");
+    }
+
+    @Test
+    void personalContextIsScopedToAuthenticatedWebAccountAndOnlyAffectsPromptCopy() {
+        Conversation web = openConversation();
+        when(knowledge.recall(9, 1, "营业时间")).thenReturn(List.of(
+                new ChatKnowledgeService.Hit("手册", "周一休息", 1)));
+        when(chatModelFactory.getChatModel(role)).thenReturn(chatModel);
+        List<String> prompts = new ArrayList<>();
+        when(chatModel.stream(any(Prompt.class))).thenAnswer(inv -> {
+            prompts.add(inv.<Prompt>getArgument(0).getInstructions().getLast().getText());
+            return Flux.just(content("收到"));
+        });
+        for (var c : List.of(web, Conversation.of("device", 1, "session", "", 9))) {
+            textChatService.streamTurn(c, role, "营业时间", List.of(), LocalDateTime.now(), t -> {})
+                .collectList().block();
+            assertThat(c.rawMessages().getFirst().getText()).isEqualTo("营业时间");
+        }
+        assertThat(prompts.getFirst()).contains("手册", "周一休息").endsWith("营业时间");
+        assertThat(prompts.getLast()).doesNotContain("周一休息");
+        verify(knowledge).recall(9, 1, "营业时间");
     }
 
     @Test
@@ -100,6 +124,8 @@ class TextChatAndVisionServiceTest {
 
         assertThat(tokens).containsExactly(ChatToken.thinking("先想想"), ChatToken.content("你"), ChatToken.content("好"));
         assertThat(turns).singleElement().satisfies(t -> assertThat(t.reply()).isEqualTo("你好"));
+        assertThat(turns.getFirst().totalTokens()).isEqualTo(1220);
+        assertThat(turns.getFirst().firstTokenMs()).isNotNegative();
         assertThat(conv.rawMessages()).hasSize(2);
         Message assistant = conv.rawMessages().get(1);
         assertThat(MessageTimeMetadata.getTimeMillis(assistant))

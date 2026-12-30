@@ -21,6 +21,7 @@ public interface MessageConvert {
 
     MessageBO toBO(MessageDO messageDO);
 
+    @Mapping(target = "remembered", ignore = true)
     MessageDO toDO(MessageBO messageBO);
 
     @Mapping(target = "attachments", source = "metadata")

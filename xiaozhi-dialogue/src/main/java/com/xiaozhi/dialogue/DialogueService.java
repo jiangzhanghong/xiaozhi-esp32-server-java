@@ -18,6 +18,7 @@ import com.xiaozhi.communication.domain.ListenMode;
 import com.xiaozhi.communication.message.MessageSender;
 import com.xiaozhi.dialogue.audio.AecService;
 import com.xiaozhi.dialogue.audio.VadService;
+import com.xiaozhi.dialogue.audio.SpeakerReporter;
 import com.xiaozhi.dialogue.audio.VadService.VadStatus;
 import com.xiaozhi.dialogue.event.AbortReason;
 import com.xiaozhi.dialogue.event.ChatAbortedEvent;
@@ -70,6 +71,8 @@ public class DialogueService {
 
     @Resource
     private FaultNotifier faultNotifier;
+    @Resource
+    private SpeakerReporter speakerReporter;
     @Resource
     private PersonaFactory personaFactory;
     @Resource
@@ -300,7 +303,7 @@ public class DialogueService {
         session.closeAudioStream();
         session.createAudioStream();
         session.transitionTo(DeviceState.LISTENING);
-        SpeechTurn turn = new SpeechTurn();
+        SpeechTurn turn = new SpeechTurn(session.consumeSpeakerConsent());
         session.getDialogueContext().setSpeechTurn(turn);
         runSegment(session, turn, turn.newSegment(session.getAudioSinks()), initialAudio);
     }
@@ -427,6 +430,9 @@ public class DialogueService {
         try {
             UserSpeechAudio userAudio = new UserSpeechAudio(recordingKey(session, MessageBO.SENDER_USER));
             List<byte[]> speechPcm = turn.collectPcm(() -> vadService.getPcmData(sessionId));
+            if (turn.hasSpeakerConsent()) {
+                speakerReporter.report(session, turn, speechPcm);
+            }
             turn.attachAudio(userAudio);
             saveUserAudio(session, userAudio, speechPcm);
             eventPublisher.publishEvent(new SpeechRecognizedEvent(this, sessionId, sttResult.text(),

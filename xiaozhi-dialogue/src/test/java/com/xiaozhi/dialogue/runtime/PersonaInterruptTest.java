@@ -1,7 +1,9 @@
 package com.xiaozhi.dialogue.runtime;
 
 import com.xiaozhi.ai.llm.memory.Conversation;
+import com.xiaozhi.ai.tool.ToolCallActivityRegistry;
 import com.xiaozhi.ai.tool.ToolsSessionHolder;
+import com.xiaozhi.ai.tool.session.ToolSession;
 import com.xiaozhi.common.Speech;
 import com.xiaozhi.communication.common.SessionManager;
 import com.xiaozhi.communication.message.MessageSender;
@@ -26,12 +28,15 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.tool.ToolCallback;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -44,6 +49,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -415,6 +421,40 @@ class PersonaInterruptTest {
         verify(synthesizerSpy).synthesize("请稍等");
         verify(synthesizerSpy, never()).synthesize(any(Flux.class), any());
         verify(synthesizerSpy, times(1)).synthesize(anyString());
+    }
+
+    @Test
+    void slowToolSaysPleaseWaitOnceAndStopsOnInterrupt() {
+        var registry = new ToolCallActivityRegistry();
+        FakeSynthesizer synthesizerSpy = spy(synthesizer);
+        persona = Persona.builder()
+                .sessionManager(sessionManager)
+                .sessionId("s1")
+                .listener(listener)
+                .chatModel(chatModel)
+                .synthesizer(synthesizerSpy)
+                .player(player)
+                .conversation(conversation)
+                .toolActivity(registry)
+                .build();
+        replacePersona();
+        when(toolsSessionHolder.getAllFunction()).thenReturn(List.of(mock(ToolCallback.class)));
+        var key = new AtomicReference<String>();
+        when(chatModel.stream(any(Prompt.class))).thenAnswer(inv -> {
+            var context = ((ToolCallingChatOptions) inv.<Prompt>getArgument(0).getOptions()).getToolContext();
+            key.set(ToolCallActivityRegistry.key((String) context.get(ToolSession.CONTEXT_OWNER_ID),
+                    (Long) context.get(ToolSession.CONTEXT_TURN_ID)));
+            return Flux.defer(() -> {
+                registry.begin(key.get());
+                return Flux.never();
+            });
+        });
+
+        persona.chat(new UserMessage("帮我查一下"), true);
+        verify(synthesizerSpy, timeout(4000)).synthesize("请稍等，我正在处理。");
+        registry.end(key.get());
+        persona.interrupt();
+        verify(synthesizerSpy, times(1)).synthesize("请稍等，我正在处理。");
     }
 
     /** 不真的发帧，只暴露"某句开始下发"与"播完"两个动作 */

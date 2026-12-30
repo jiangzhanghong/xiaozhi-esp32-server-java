@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xiaozhi.message.dal.mysql.mapper.ChatKnowledgeMapper">
+    <sql id="activeFacts">
+        userId = #{userId} AND roleId = #{roleId} AND remembered = 1
+        AND state = '1' AND source = 'web' AND sender = 'user'
+    </sql>
+
+    <select id="facts" resultType="com.xiaozhi.message.dal.mysql.dataobject.MessageDO">
+        SELECT messageId, message FROM sys_message WHERE <include refid="activeFacts"/>
+        <if test="before != null">AND messageId &lt; #{before}</if>
+        ORDER BY messageId DESC LIMIT #{limit}
+    </select>
+
+    <update id="forget">
+        UPDATE sys_message SET remembered = 0 WHERE <include refid="activeFacts"/> AND messageId = #{messageId}
+    </update>
+
+    <select id="documents" resultType="com.xiaozhi.message.model.ChatDocument">
+        SELECT documentId, name, <choose><when test="withContent">content</when><otherwise>NULL AS content</otherwise></choose>
+        FROM sys_chat_document WHERE userId = #{userId} AND roleId = #{roleId} ORDER BY documentId DESC
+    </select>
+
+    <select id="lockRole" resultType="java.lang.Integer">
+        SELECT roleId FROM sys_role WHERE roleId = #{roleId} FOR UPDATE
+    </select>
+
+    <insert id="insertDocument">
+        INSERT INTO sys_chat_document (userId, roleId, name, content) VALUES (#{userId}, #{roleId}, #{name}, #{content})
+    </insert>
+
+    <delete id="deleteDocument">
+        DELETE FROM sys_chat_document WHERE userId = #{userId} AND roleId = #{roleId} AND documentId = #{documentId}
+    </delete>
+</mapper>

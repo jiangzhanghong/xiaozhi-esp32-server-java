@@ -32,6 +32,8 @@
       </div>
     </a-card>
 
+    <WeeklyUsage v-if="userStore.hasAnyPermission(['system:role:memory:chat:api:list', 'system:chat'])" />
+
     <!-- 内容区域 -->
     <a-row :gutter="[20, 20]" class="content-row">
       <!-- 聊天记录 -->
@@ -63,7 +65,13 @@
       <!-- 设备列表 & 社区指引 -->
       <a-col :xl="10" :lg="12" :xs="24">
         <a-card :title="t('menu.device')" :bordered="false" :loading="loading" style="margin-bottom: 20px;">
-          <a-table
+          <template #extra>
+            <a-switch v-model:checked="cards" :checked-children="t('dashboard.cards')" :un-checked-children="t('dashboard.table')" />
+          </template>
+          <a-space v-if="cards && devices.length" direction="vertical" style="width: 100%">
+            <DeviceStatusCard v-for="device in devices" :key="device.deviceId" :device="device" />
+          </a-space>
+          <a-table v-else
             :columns="columns"
             :data-source="devices"
             :pagination="{ pageSize: 5, showSizeChanger: false }"
@@ -71,6 +79,8 @@
             size="small"
             row-key="deviceId"
           />
+          <a-pagination v-if="stats.devices > 10" size="small" :current="devicePage" :total="stats.devices"
+            :show-size-changer="false" @change="fetchDevices" />
         </a-card>
       </a-col>
     </a-row>
@@ -82,6 +92,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import WeeklyUsage from '@/components/WeeklyUsage.vue'
+import DeviceStatusCard from '@/components/device/DeviceStatusCard.vue'
 import { useUserStore } from '@/store/user'
 import { useAvatar } from '@/composables/useAvatar'
 import { queryDevices } from '@/services/device'
@@ -128,6 +140,8 @@ const stats = ref({
 })
 
 // 设备列表
+const cards = ref(true)
+const devicePage = ref(1)
 const devices = ref<Device[]>([])
 
 // 消息列表
@@ -235,10 +249,11 @@ const getSentence = () => {
 }
 
 // 获取设备列表
-const fetchDevices = async () => {
+const fetchDevices = async (pageNo = 1) => {
   try {
-    const res = await queryDevices({ start: 1, limit: 10 })
+    const res = await queryDevices({ pageNo, pageSize: 10 })
     if (res.code === 200) {
+      devicePage.value = pageNo
       devices.value = res.data.list || []
     } else {
       message.error(res.message || '获取设备列表失败')

@@ -6,6 +6,9 @@ import com.xiaozhi.ai.tool.session.ToolSession;
 import com.xiaozhi.utils.DateUtils;
 import org.springframework.stereotype.Component;
 
+import reactor.core.Disposable;
+import reactor.core.publisher.Mono;
+
 import java.time.Duration;
 import java.util.Map;
 
@@ -40,6 +43,13 @@ public class ToolCallActivityRegistry {
         return null;
     }
 
+    /** 只在工具开始后计时，每轮最多提示一次，结束或打断时释放回调。 */
+    public Disposable onSlowCall(String key, Runnable prompt) {
+        Activity activity = activities.get(key, k -> new Activity());
+        activity.prompt = prompt;
+        return activity::cancel;
+    }
+
     public void begin(String key) {
         activities.get(key, k -> new Activity()).begin();
     }
@@ -64,13 +74,39 @@ public class ToolCallActivityRegistry {
         private int running;
         private long lastChangeNanos = System.nanoTime();
 
+        private volatile Runnable prompt;
+        private Disposable timer;
+
+        synchronized void cancel() {
+            prompt = null;
+            if (timer != null) {
+                timer.dispose();
+            }
+        }
+
         synchronized void begin() {
+            if (running == 0 && prompt != null) {
+                timer = Mono.delay(Duration.ofMillis(1500)).subscribe(tick -> {
+                    Runnable callback;
+                    synchronized (this) {
+                        if (running == 0 || prompt == null) {
+                            return;
+                        }
+                        callback = prompt;
+                        prompt = null;
+                    }
+                    callback.run();
+                });
+            }
             running++;
             lastChangeNanos = System.nanoTime();
         }
 
         synchronized void end() {
             running = Math.max(0, running - 1);
+            if (running == 0 && timer != null) {
+                timer.dispose();
+            }
             lastChangeNanos = System.nanoTime();
         }
 

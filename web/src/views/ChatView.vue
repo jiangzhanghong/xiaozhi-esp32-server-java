@@ -20,6 +20,7 @@ import type { Conversation } from '@/types/chat'
 import type { Role } from '@/types/role'
 import ChatMessageItem from '@/components/chat/ChatMessageItem.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
+import ChatKnowledge from '@/components/chat/ChatKnowledge.vue'
 import { useConfirm } from '@/composables/useConfirm'
 
 const { t } = useI18n()
@@ -327,6 +328,7 @@ async function sendMessage() {
         </a-popover>
 
         <a-space>
+          <ChatKnowledge v-if="selectedRoleId" :key="selectedRoleId" :role-id="selectedRoleId" />
           <a-button type="text" @click="handleNewChat">
             <template #icon><PlusOutlined /></template>
             {{ t('chat.newChat') }}

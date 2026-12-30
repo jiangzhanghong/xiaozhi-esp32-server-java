@@ -65,4 +65,13 @@
         <include refid="Message_Query_Where"/>
         ORDER BY m.createTime DESC, m.sender DESC, m.messageId DESC
     </select>
+    <select id="dailyUsage" resultType="com.xiaozhi.message.model.DailyUsage">
+        SELECT DATE(createTime) AS `date`, COUNT(*) AS messages,
+               COUNT(DISTINCT CASE WHEN source = 'device' THEN deviceId END) AS activeDevices,
+               SUM(totalTokens) AS tokens, ROUND(AVG(firstTokenMs)) AS firstTokenMs
+        FROM sys_message
+        WHERE userId = #{userId} AND state = '1' AND messageType = 'NORMAL'
+          AND createTime >= #{start} AND createTime &lt; #{end}
+        GROUP BY DATE(createTime) ORDER BY DATE(createTime)
+    </select>
 </mapper>

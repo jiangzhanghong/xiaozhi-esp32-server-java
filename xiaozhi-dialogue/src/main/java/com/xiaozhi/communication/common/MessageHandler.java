@@ -58,6 +58,9 @@ public class MessageHandler {
     @Resource
     private DeviceMcpService deviceMcpService;
 
+    @Resource
+    private WakeElection wakeElection;
+
     /**
      * 处理连接建立事件.
      *
@@ -180,6 +183,7 @@ public class MessageHandler {
             aecService.setServerAecRequired(session.getSessionId(), message.requiresServerAec());
         }
         applyAudioParams(session, message.getAudioParams());
+        session.setHelloReceived(true);
         if (message.declaresMcp()) {
             Thread.startVirtualThread(() -> initializeDeviceMcp(session));
         }
@@ -222,10 +226,27 @@ public class MessageHandler {
         }
 
         switch (message.getState()) {
-            case ListenState.START -> dialogueService.startListening(chatSession);
-            case ListenState.STOP -> dialogueService.stopListening(chatSession);
+            case ListenState.START -> {
+                chatSession.setSpeakerConsent(Boolean.TRUE.equals(message.getSpeakerConsent()));
+                dialogueService.startListening(chatSession);
+            }
+            case ListenState.STOP -> {
+                chatSession.setSpeakerConsent(false);
+                dialogueService.stopListening(chatSession);
+            }
             case ListenState.TEXT -> dialogueService.acceptText(chatSession, message.getText());
-            case ListenState.DETECT -> dialogueService.detectWakeWord(chatSession, message.getText());
+            case ListenState.DETECT -> {
+                DeviceBO device = chatSession.getDevice();
+                String room = message.getWakeRoom();
+                Integer distance = message.getDistanceCm();
+                if (room != null && !room.isBlank() && room.length() <= 64 && distance != null
+                        && distance > 0 && distance <= 10000 && device != null && device.getUserId() != null
+                        && !wakeElection.wins(device.getUserId(), room, distance)) {
+                    chatSession.drainWakeWordAudio();
+                    return;
+                }
+                dialogueService.detectWakeWord(chatSession, message.getText());
+            }
             default -> log.warn("未知的listen状态: {} - SessionId: {}", message.getState(), sessionId);
         }
     }

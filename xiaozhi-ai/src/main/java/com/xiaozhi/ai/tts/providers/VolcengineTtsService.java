@@ -4,7 +4,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.xiaozhi.ai.tts.TtsFailedException;
 import com.xiaozhi.ai.tts.TtsRetryPolicy;
-import com.xiaozhi.ai.tts.TtsService;
+import com.xiaozhi.ai.tts.StreamingTtsService;
+import java.util.function.Consumer;
 import com.xiaozhi.ai.tts.XiaozhiTtsOptions;
 import com.xiaozhi.ai.utils.HttpUtil;
 import com.xiaozhi.common.model.bo.ConfigBO;
@@ -24,7 +25,7 @@ import java.util.Base64;
 import java.util.UUID;
 
 @Slf4j
-public class VolcengineTtsService implements TtsService {
+public class VolcengineTtsService implements StreamingTtsService {
 
     private static final String PROVIDER_NAME = "volcengine";
     private static final String API_URL = "https://openspeech.bytedance.com/api/v3/tts/unidirectional";
@@ -54,7 +55,7 @@ public class VolcengineTtsService implements TtsService {
     }
 
     String resolveResourceId() {
-        return RESOURCE_ID_TTS_2_0;
+        return getVoiceName() != null && getVoiceName().startsWith("S_") ? "seed-icl-2.0" : RESOURCE_ID_TTS_2_0;
     }
 
     /** 倍率（0.5~2.0，默认 1.0）换算为 v3 的 speech_rate（[-50, 100]） */
@@ -99,15 +100,18 @@ public class VolcengineTtsService implements TtsService {
         }
         return TtsRetryPolicy.synthesizeFile(() -> {
             Path audioFile = Path.of(outputPath, getAudioFileName());
-            if (!sendRequest(text, audioFile)) {
+            ByteArrayOutputStream pcm = new ByteArrayOutputStream();
+            streamPcm(text, pcm::writeBytes);
+            if (pcm.size() == 0) {
                 throw new TtsFailedException("火山语音合成失败");
             }
+            AudioUtils.saveAsWav(audioFile, pcm.toByteArray());
             return audioFile;
         });
     }
 
-    /** 调用单向流式 HTTP Chunked 合成接口，按块累加 PCM 后落盘 WAV */
-    private boolean sendRequest(String text, Path audioFile) throws Exception {
+    @Override
+    public void streamPcm(String text, Consumer<byte[]> output) throws Exception {
         try {
             JsonObject reqParams = new JsonObject();
             reqParams.addProperty("text", text);
@@ -128,35 +132,17 @@ public class VolcengineTtsService implements TtsService {
                     .build();
 
             try (Response response = client.newCall(request).execute()) {
-                if (!response.isSuccessful()) {
-                    String errorBody = response.body() != null ? response.body().string() : "无响应体";
-                    log.warn("火山TTS请求失败: {} {}, 错误信息: {}", response.code(), response.message(), errorBody);
-                    log.debug("合成失败的文本: {}", text);
-                    return false;
+                if (!response.isSuccessful() || response.body() == null) {
+                    throw new TtsFailedException("火山TTS请求失败 HTTP " + response.code());
                 }
-                if (response.body() == null) {
-                    log.warn("火山TTS响应体为空");
-                    return false;
-                }
-                byte[] pcm = readChunkedPcm(response.body().source());
-                if (pcm == null) {
-                    return false;
-                }
-                if (pcm.length == 0) {
-                    log.warn("火山TTS响应里没有音频数据，文本长度 {}", text.length());
-                    log.debug("没合成出音频的文本: {}", text);
-                    return false;
-                }
-                AudioUtils.saveAsWav(audioFile, pcm);
-                return true;
+                readChunkedPcm(response.body().source(), output);
             }
         } catch (Exception e) {
-            throw new Exception("发送TTS请求失败", e);
+            throw new TtsFailedException("发送TTS请求失败", e);
         }
     }
 
-    private byte[] readChunkedPcm(BufferedSource source) throws IOException {
-        ByteArrayOutputStream pcmBuffer = new ByteArrayOutputStream();
+    static void readChunkedPcm(BufferedSource source, Consumer<byte[]> output) throws IOException {
         String line;
         while ((line = source.readUtf8Line()) != null) {
             if (line.isBlank()) {
@@ -174,16 +160,15 @@ public class VolcengineTtsService implements TtsService {
                 if (chunkCode != 0 && chunkCode != CODE_SUCCESS) {
                     log.warn("火山TTS返回错误: code={}, message={}", chunkCode,
                             chunk.has("message") ? chunk.get("message").getAsString() : "");
-                    return null;
+                    throw new TtsFailedException("火山TTS错误 " + chunkCode);
                 }
             }
             if (chunk.has("data") && !chunk.get("data").isJsonNull()) {
                 String base64Audio = chunk.get("data").getAsString();
                 if (!base64Audio.isEmpty()) {
-                    pcmBuffer.write(Base64.getDecoder().decode(base64Audio));
+                    output.accept(Base64.getDecoder().decode(base64Audio));
                 }
             }
         }
-        return pcmBuffer.toByteArray();
     }
 }

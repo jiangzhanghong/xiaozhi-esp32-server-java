@@ -75,6 +75,13 @@ public class DeviceController extends BaseController {
         return ApiResponse.success(deviceAppService.page(req, CurrentUser.id()));
     }
 
+    @GetMapping("/{deviceId}/diagnosis")
+    @SaCheckPermission("system:device:api:list")
+    @CheckOwner(resource = "device", id = "#deviceId", adminBypass = false)
+    public ApiResponse<DeviceAppService.Diagnosis> diagnose(@PathVariable String deviceId) {
+        return ApiResponse.success(deviceAppService.diagnose(deviceId, CurrentUser.id()));
+    }
+
     /**
      * 批量更新设备
      */

@@ -91,6 +91,24 @@ class MessageHandlerTest {
     }
 
     @Test
+    void onlyNearestDeviceGreetsInAnOptedInRoom() {
+        DeviceBO device = new DeviceBO();
+        device.setUserId(8);
+        session.setDevice(device);
+        WakeElection election = org.mockito.Mockito.mock(WakeElection.class);
+        ReflectionTestUtils.setField(handler, "wakeElection", election);
+        ListenMessage wake = (ListenMessage) JsonUtil.fromJson(
+                """
+                {"type":"listen","state":"detect","text":"小智","wakeRoom":"书房","distanceCm":50}
+                """, Message.class);
+        when(election.wins(8, "书房", 50)).thenReturn(false, true);
+        handler.handleMessage(wake, SESSION_ID);
+        verify(dialogueService, never()).detectWakeWord(any(), any());
+        handler.handleMessage(wake, SESSION_ID);
+        verify(dialogueService).detectWakeWord(session, "小智");
+    }
+
+    @Test
     void farewellBlocksListenAndAllowsAbortMcpAndGoodbye() {
         session.getDialogueContext().beginFarewell();
         handler.handleMessage(listen(ListenState.START, ListenMode.AUTO, null), SESSION_ID);

@@ -11,6 +11,17 @@
     <description>启动器 + Controller，聚合所有模块</description>
 
     <dependencies>
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
         <!-- 核心服务层（含业务逻辑、事件、BO） -->
         <dependency>
             <groupId>com.xiaozhi</groupId>

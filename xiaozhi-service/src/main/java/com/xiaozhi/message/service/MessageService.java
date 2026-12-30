@@ -1,5 +1,6 @@
 package com.xiaozhi.message.service;
 
+import com.xiaozhi.message.model.DailyUsage;
 import com.xiaozhi.common.model.bo.MessageBO;
 import com.xiaozhi.common.model.PageResult;
 import com.xiaozhi.message.model.MessageProjection;
@@ -17,6 +18,8 @@ public interface MessageService {
                                        LocalDateTime startTime, LocalDateTime endTime, Integer userId, String sessionId,
                                        String source);
 
+
+    List<DailyUsage> weeklyUsage(Integer userId);
 
     void delete(Long messageId);
 

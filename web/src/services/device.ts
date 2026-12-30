@@ -46,3 +46,18 @@ export function deleteDevice(deviceId: string) {
 export function clearDeviceMemory(deviceId: string) {
   return http.delete(api.message.root, { deviceId })
 }
+
+export function notifyDevice(deviceId: string, text: string) {
+  return http.post(`${api.device}/${encodeURIComponent(deviceId)}/notifications`, { text })
+}
+
+export interface DeviceDiagnosis {
+  state: string
+  roleBound: boolean
+  dialogueRegistered: boolean
+  tokenRequired: boolean
+}
+
+export function diagnoseDevice(deviceId: string) {
+  return http.get<DeviceDiagnosis>(`${api.device}/${encodeURIComponent(deviceId)}/diagnosis`)
+}

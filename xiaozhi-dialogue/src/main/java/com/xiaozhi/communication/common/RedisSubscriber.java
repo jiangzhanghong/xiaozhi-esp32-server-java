@@ -133,8 +133,29 @@ public class RedisSubscriber {
         addListener(container, "onRoleUpdated", RedisBroadcast.CHANNEL_ROLE_UPDATED);
         addListener(container, "onDeviceUpdated", RedisBroadcast.CHANNEL_DEVICE_UPDATED);
         addListener(container, "onMemoryDeleted", RedisBroadcast.CHANNEL_MEMORY_DELETED);
+        addListener(container, "onScreenshot", ScreenshotExchange.CHANNEL);
 
         return container;
+    }
+
+    public void onScreenshot(String message) {
+        var capture = JsonUtil.fromJson(message, ScreenshotExchange.Capture.class);
+        if (capture == null) {
+            return;
+        }
+        ChatSession session = sessionManager.getSessionByDeviceId(capture.deviceId());
+        DeviceBO device = session == null ? null : session.getDevice();
+        if (device == null || !Objects.equals(device.getUserId(), capture.owner())) {
+            return;
+        }
+        Thread.startVirtualThread(() -> {
+            try {
+                deviceMcpService.callSessionTool(session, "self.screen.snapshot",
+                    java.util.Map.of("url", capture.url(), "quality", 80));
+            } catch (RuntimeException e) {
+                log.warn("设备截图请求失败, deviceId={}", capture.deviceId());
+            }
+        });
     }
 
     private void addListener(RedisMessageListenerContainer container, String method, String channel) {

@@ -1,5 +1,7 @@
 package com.xiaozhi.message;
 
+import com.xiaozhi.message.model.DailyUsage;
+import java.util.List;
 import com.xiaozhi.server.web.BaseController;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
@@ -37,6 +39,22 @@ public class MessageController extends BaseController {
 
     @Resource
     private MessageConvert messageConvert;
+
+    @GetMapping("/usage")
+    @SaCheckPermission(value = {"system:role:memory:chat:api:list", "system:chat"}, mode = SaMode.OR)
+    public ApiResponse<List<DailyUsage>> usage() {
+        return ApiResponse.success(messageService.weeklyUsage(CurrentUser.id()));
+    }
+
+    @GetMapping(value = "/metrics", produces = "text/plain;version=0.0.4;charset=UTF-8")
+    @SaCheckPermission(value = {"system:role:memory:chat:api:list", "system:chat"}, mode = SaMode.OR)
+    public String metrics() {
+        DailyUsage today = messageService.weeklyUsage(CurrentUser.id()).getLast();
+        return "xiaozhi_messages_today " + today.messages() + "\n"
+                + "xiaozhi_active_devices_today " + today.activeDevices() + "\n"
+                + (today.tokens() == null ? "" : "xiaozhi_tokens_today " + today.tokens() + "\n")
+                + (today.firstTokenMs() == null ? "" : "xiaozhi_first_token_seconds " + today.firstTokenMs() / 1000.0 + "\n");
+    }
 
     @GetMapping("")
     @ResponseBody

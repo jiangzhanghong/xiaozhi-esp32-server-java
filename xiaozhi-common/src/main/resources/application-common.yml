@@ -113,6 +113,9 @@ xiaozhi:
     sense-voice-model-dir: models/sense-voice
     tts-models-dir: models/tts
   tts:
+    # 火山/阿里/讯飞按句流式合成 PCM，首包在整句文本送入结束前就能播出；
+    # 关闭时保持整句 WAV 合成后再交播放器。启用前先用真实账号确认各厂商流式输出为 16 kHz 单声道 PCM16
+    stream-pcm: ${XIAOZHI_TTS_STREAM_PCM:false}
     sherpa:
       # 同时进行的本地合成数上限，0 表示按 CPU 核数自动推导（核数/4，最少 1）。
       # 与 num-threads 的乘积即合成占用的核数，超过可用核数会让 RTF 线性恶化；

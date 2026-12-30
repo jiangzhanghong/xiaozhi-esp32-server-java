@@ -13,6 +13,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SentenceHelperTest {
 
     @Test
+    void shortOpeningIsReadyBeforeTheSecondSentenceCompletes() {
+        SentenceHelper split = new SentenceHelper();
+        assertThat(split.take("好的。")).isEmpty();
+        assertThat(texts(split.take("我"))).containsExactly("好的。");
+        assertThat(split.take("来。接着")).isEmpty();
+        assertThat(split.take().text()).isEqualTo("我来。接着");
+    }
+
+    @Test
     void quotesPauseColonNewlineEmojiAndParenthesesWorkAcrossTokens() {
         SentenceHelper quoted = new SentenceHelper();
         assertThat(quoted.take("你好呀今天天气不错。")).isEmpty();

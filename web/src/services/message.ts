@@ -17,3 +17,15 @@ export function queryMessages(params: MessageQueryParams) {
 export function deleteMessage(messageId: number) {
   return http.delete(`${api.message.root}/${messageId}`)
 }
+
+export interface DailyUsage {
+  date: string
+  messages: number
+  activeDevices: number
+  tokens: number | null
+  firstTokenMs: number | null
+}
+
+export function queryWeeklyUsage() {
+  return http.get<DailyUsage[]>(`${api.message.root}/usage`)
+}

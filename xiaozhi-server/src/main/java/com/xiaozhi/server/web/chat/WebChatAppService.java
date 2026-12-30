@@ -105,10 +105,13 @@ public class WebChatAppService {
             // 另一个标签页已经开着这个会话时直接复用：再建一份会让两个 Conversation 各压缩一遍同一段历史
             WebChatSession opened = openedSession(resumeSessionId, userId);
             if (opened != null) {
+                requireSameRole(opened.roleId, roleId);
                 opened.touch();
                 return resumeSessionId;
             }
             conversationService.checkAccess(resumeSessionId, userId);
+            ConversationBO saved = conversationService.get(resumeSessionId);
+            requireSameRole(saved == null ? null : saved.getRoleId(), roleId);
             sessionId = resumeSessionId;
         } else {
             sessionId = UUID.randomUUID().toString();
@@ -125,6 +128,13 @@ public class WebChatAppService {
         log.info("Web 聊天会话已创建: sessionId={}, userId={}, roleId={}, resume={}",
                 sessionId, userId, roleId, resume);
         return sessionId;
+    }
+
+    /** 禁止用另一角色续接旧会话，把原会话的个人资料送到另一模型。 */
+    private static void requireSameRole(Integer savedRole, Integer requestedRole) {
+        if (!Objects.equals(savedRole, requestedRole)) {
+            throw new IllegalArgumentException("会话角色不匹配，请新建对话");
+        }
     }
 
     /**
@@ -273,7 +283,8 @@ public class WebChatAppService {
                              TextChatService.CompletedTurn completed) {
         try {
             messageService.saveAll(webChatConvert.toMessages(sessionId, session.userId, session.roleId, userText,
-                    attachments, userCreatedAt, completed.toolChains(), completed.reply(), completed.assistantCreatedAt()));
+                    attachments, userCreatedAt, completed.toolChains(), completed.reply(),
+                    completed.assistantCreatedAt(), completed.totalTokens(), completed.firstTokenMs()));
             conversationService.touch(sessionId);
         } catch (Exception e) {
             log.error("Web 聊天消息持久化失败: sessionId={}", sessionId, e);

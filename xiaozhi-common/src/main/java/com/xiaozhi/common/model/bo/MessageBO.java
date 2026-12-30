@@ -39,6 +39,8 @@ public class MessageBO {
     private String sessionId;
     private String source;
     private Integer roleId;
+    private Integer totalTokens;
+    private Long firstTokenMs;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 }

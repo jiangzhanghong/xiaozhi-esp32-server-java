@@ -745,6 +745,21 @@ export default {
   },
 
   dashboard: {
+    noDialogue: '未发现对话服务，请检查 dialogue 进程与 Redis 注册状态',
+    noToken: '设备在线，主动播报需开启设备令牌鉴权并移出免检名单',
+    week: '近七天对话统计',
+    messageCount: '消息数',
+    latency: '平均首字',
+    cards: '卡片',
+    table: '表格',
+    check: '接入自检',
+    broadcast: '语音播报',
+    queued: '播报已排队',
+    sendFailed: '播报提交失败',
+    missingRole: '请先在设备管理中绑定有效智能体',
+    offlineHint: '设备离线，请检查供电、Wi-Fi 和 OTA 地址',
+    standbyHint: '设备待机，请唤醒后重试',
+    healthy: '设备在线，已绑定智能体',
     stat: {
       devices: '设备总数',
       roles: '智能体总数',
@@ -870,6 +885,15 @@ export default {
   },
 
   chat: {
+    knowledge: '记忆与知识库',
+    documents: '参考文档',
+    importDocument: '导入文档',
+    documentLimits: '支持 PDF（最多 20 页）、DOCX、TXT、MD、CSV。单个文件不超过 1 MiB，正文最多 48 KiB，每个角色最多 16 份。',
+    facts: '长期记忆与人物关系',
+    rememberHint: '发送“记住：小红是我的姐姐”这样的单行消息（正文最多 240 字），即可跨会话使用。取消记忆会保留原聊天记录。',
+    forget: '取消记忆',
+    loadEarlier: '加载更早的记忆',
+    referencePrivacy: '仅当前账号和角色使用。记忆与相关片段会发送给该角色的模型。',
     selectRole: '选择角色',
     noRole: '无角色',
     newChat: '新建对话',

@@ -2,6 +2,7 @@ package com.xiaozhi.architecture;
 
 import com.xiaozhi.communication.controller.VLChatController;
 import com.xiaozhi.device.DeviceController;
+import com.xiaozhi.device.ScreenshotController;
 
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -19,6 +20,7 @@ final class ArchitectureFixtures {
 
     /** 设备直接调用的 HTTP 协议端点（无登录态，不走通用审计与归属注解） */
     private static final Set<Endpoint> DEVICE_PROTOCOL_ENDPOINTS = Set.of(
+        new Endpoint(ScreenshotController.class, "upload"),
         new Endpoint(DeviceController.class, "ota"),
         new Endpoint(DeviceController.class, "otaActivate"),
         new Endpoint(VLChatController.class, "vlChat")

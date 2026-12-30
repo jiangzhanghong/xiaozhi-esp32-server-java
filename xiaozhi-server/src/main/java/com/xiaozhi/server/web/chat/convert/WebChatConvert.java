@@ -24,8 +24,8 @@ public interface WebChatConvert {
      */
     default List<MessageBO> toMessages(String sessionId, Integer userId, Integer roleId,
                                        String userText, List<MessageAttachmentBO> attachments, LocalDateTime userCreatedAt,
-                                       List<ToolChainPair> toolChains,
-                                       String assistantText, LocalDateTime assistantCreatedAt) {
+                                       List<ToolChainPair> toolChains, String assistantText,
+                                       LocalDateTime assistantCreatedAt, Integer totalTokens, Long firstTokenMs) {
         List<MessageBO> messages = new ArrayList<>();
         MessageBO user = toMessage(sessionId, userId, roleId, MessageBO.SENDER_USER, userText, userCreatedAt);
         if (!attachments.isEmpty()) {
@@ -35,7 +35,11 @@ public interface WebChatConvert {
         for (ToolChainPair chain : toolChains) {
             messages.addAll(ToolChainMessages.toMessages(chain, () -> ownedBy(sessionId, userId, roleId), userCreatedAt));
         }
-        messages.add(toMessage(sessionId, userId, roleId, MessageBO.SENDER_ASSISTANT, assistantText, assistantCreatedAt));
+        MessageBO assistant = toMessage(sessionId, userId, roleId, MessageBO.SENDER_ASSISTANT,
+            assistantText, assistantCreatedAt);
+        assistant.setTotalTokens(totalTokens);
+        assistant.setFirstTokenMs(firstTokenMs);
+        messages.add(assistant);
         return messages;
     }
 

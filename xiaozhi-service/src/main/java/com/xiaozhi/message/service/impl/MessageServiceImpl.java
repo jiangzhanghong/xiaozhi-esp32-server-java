@@ -1,5 +1,6 @@
 package com.xiaozhi.message.service.impl;
 
+import com.xiaozhi.message.model.DailyUsage;
 import com.xiaozhi.common.AfterCommit;
 import com.xiaozhi.common.config.RuntimePathConfig;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -14,6 +15,7 @@ import com.xiaozhi.message.convert.MessageConvert;
 import com.xiaozhi.message.dal.mysql.dataobject.MessageDO;
 import com.xiaozhi.message.dal.mysql.mapper.MessageMapper;
 import com.xiaozhi.message.model.MessageProjection;
+import com.xiaozhi.message.service.ChatKnowledgeService;
 import com.xiaozhi.message.service.MessageService;
 import com.xiaozhi.storage.service.StorageService;
 import com.xiaozhi.storage.service.StorageServiceFactory;
@@ -60,6 +62,16 @@ public class MessageServiceImpl implements MessageService {
 
     @Resource
     private StringRedisTemplate stringRedisTemplate;
+
+    @Override
+    public List<DailyUsage> weeklyUsage(Integer userId) {
+        LocalDate today = DateUtils.today();
+        var byDay = messageMapper.dailyUsage(userId, today.minusDays(6).atStartOfDay(), today.plusDays(1).atStartOfDay())
+                .stream().collect(Collectors.toMap(DailyUsage::date, day -> day));
+        return today.minusDays(6).datesUntil(today.plusDays(1))
+                .map(day -> byDay.getOrDefault(day, new DailyUsage(day, 0, 0, null, null)))
+                .toList();
+    }
 
     @Override
     public PageResult<MessageProjection> page(int pageNo, int pageSize, String deviceId, String deviceName,
@@ -175,6 +187,9 @@ public class MessageServiceImpl implements MessageService {
             }
             // message/toolCalls 是 text 列，超长会导致这条 insert 报错、整个事务连同同一轮的其它消息一起回滚
             messageDO.setMessage(truncateToTextColumn(messageDO.getMessage()));
+            if (ChatKnowledgeService.shouldRemember(message)) {
+                messageDO.setRemembered(true);
+            }
             messageDO.setToolCalls(truncateToTextColumn(messageDO.getToolCalls()));
             if (messageMapper.insert(messageDO) > 0) {
                 rows++;

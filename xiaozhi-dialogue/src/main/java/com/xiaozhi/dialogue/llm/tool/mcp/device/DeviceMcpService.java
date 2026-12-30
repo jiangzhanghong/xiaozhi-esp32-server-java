@@ -125,6 +125,11 @@ public class DeviceMcpService {
             throw new IllegalStateException("设备离线或未连接: " + deviceId);
         }
 
+        return callSessionTool(chatSession, toolName, args);
+    }
+
+    /** 调用方已校验会话归属，重连时不得转发给同一设备号的新会话。 */
+    public Map<String, Object> callSessionTool(ChatSession chatSession, String toolName, Map<String, Object> args) {
         DeviceMcpMessage request = new DeviceMcpMessage();
         request.setSessionId(chatSession.getSessionId());
         DeviceMcpPayload payload = new DeviceMcpPayload();

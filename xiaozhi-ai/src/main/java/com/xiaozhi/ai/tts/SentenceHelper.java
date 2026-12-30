@@ -28,6 +28,7 @@ public class SentenceHelper {
 
     /** 句末前等待下一字符判断右引号/右括号或英文句点 */
     private boolean awaitingClosing;
+    private boolean firstSentence = true;
     /** 英文句点触发的切句，仅后接空白或收尾符号时切出 */
     private boolean awaitingPeriodConfirm;
 
@@ -72,7 +73,9 @@ public class SentenceHelper {
                         || SpeechText.containsKaomoji(currentSentence.toString());
             }
 
-            if (shouldSend && currentSentence.length() >= MIN_SENTENCE_LENGTH) {
+            // 开场的短句遇到中文句末即可合成，避免等待第二句话；逗号、英文缩写等仍走原规则。
+            boolean shortOpening = firstSentence && "。！？".contains(charStr) && currentSentence.length() >= 3;
+            if (shortOpening || (shouldSend && currentSentence.length() >= MIN_SENTENCE_LENGTH)) {
                 if (isEndMark) {
                     awaitingClosing = true;
                     awaitingPeriodConfirm = ".".equals(charStr) || "．".equals(charStr);
@@ -163,6 +166,7 @@ public class SentenceHelper {
         if (!containsSubstantialContent(clean)) {
             return;
         }
+        firstSentence = false;
         sentences.add(new SentenceResult(clean, moods.isEmpty() ? null : moods.get(0)));
         currentSentence.setLength(0);
     }
@@ -204,7 +208,8 @@ public class SentenceHelper {
     }
 
     private boolean containsSubstantialContent(String text) {
-        if (text == null || text.trim().length() < MIN_SENTENCE_LENGTH) {
+        if (text == null || (text.trim().length() < MIN_SENTENCE_LENGTH
+                && !(firstSentence && text.matches(".*[。！？][”’）]?")))) {
             return false;
         }
         return text.replaceAll("[\\p{P}\\s]", "").length() >= 2;

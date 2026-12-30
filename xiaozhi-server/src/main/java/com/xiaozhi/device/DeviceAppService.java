@@ -21,6 +21,7 @@ import com.xiaozhi.device.convert.DeviceConvert;
 import com.xiaozhi.device.domain.Device;
 import com.xiaozhi.device.domain.repository.DeviceRepository;
 import com.xiaozhi.device.service.DeviceService;
+import com.xiaozhi.device.service.FirmwareService;
 import com.xiaozhi.message.service.MessageService;
 import com.xiaozhi.role.service.RoleService;
 import com.xiaozhi.summary.service.SummaryService;
@@ -55,6 +56,9 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 public class DeviceAppService {
+
+    @Resource
+    private FirmwareService firmwareService;
 
     @Resource
     private DeviceService deviceService;
@@ -95,6 +99,18 @@ public class DeviceAppService {
     @Value("${xiaozhi.communication.websocket-protocol-version:2}")
     private int websocketProtocolVersion;
 
+
+    public record Diagnosis(String state, boolean roleBound, boolean dialogueRegistered, boolean tokenRequired) {}
+
+    public Diagnosis diagnose(String deviceId, int userId) {
+        DeviceBO device = deviceService.getBO(deviceId);
+        if (device == null || !Objects.equals(device.getUserId(), userId)) {
+            throw new ResourceNotFoundException("设备不存在");
+        }
+        boolean roleBound = device.getRoleId() != null && roleService.getBO(device.getRoleId()) != null;
+        return new Diagnosis(device.getState(), roleBound, !dialogueServerRegistry.getAvailableServers().isEmpty(),
+                deviceAuthService.requiresDeviceToken(deviceId));
+    }
 
     public PageResult<DeviceResp> page(DevicePageReq req, Integer userId) {
         DevicePageReq r = req == null ? new DevicePageReq() : req;
@@ -362,6 +378,12 @@ public class DeviceAppService {
             websocketData.put("token", deviceAuthService.generateDeviceToken(deviceId));
             websocketData.put("version", websocketProtocolVersion);
             otaResponse.put("websocket", websocketData);
+
+            try {
+                firmwareInfo.putAll(firmwareService.offer(boundDevice, req));
+            } catch (RuntimeException e) {
+                log.warn("查询升级计划失败，保留默认 OTA 响应, deviceId={}", deviceId, e);
+            }
 
             // --- 同步设备信息 ---
             DeviceBO syncData = new DeviceBO();

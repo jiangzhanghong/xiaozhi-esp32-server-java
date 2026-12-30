@@ -1,5 +1,7 @@
 package com.xiaozhi.message.dal.mysql.mapper;
 
+import com.xiaozhi.message.model.DailyUsage;
+import java.util.List;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -12,6 +14,9 @@ import java.time.LocalDateTime;
 
 @Mapper
 public interface MessageMapper extends BaseMapper<MessageDO> {
+
+    List<DailyUsage> dailyUsage(@Param("userId") Integer userId,
+                                @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
     IPage<MessageProjection> selectPage(Page<MessageProjection> page,
                                         @Param("deviceId") String deviceId,

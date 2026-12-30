@@ -18,6 +18,7 @@ import com.xiaozhi.device.convert.DeviceConvert;
 import com.xiaozhi.device.domain.Device;
 import com.xiaozhi.device.domain.repository.DeviceRepository;
 import com.xiaozhi.device.service.DeviceService;
+import com.xiaozhi.device.service.FirmwareService;
 import com.xiaozhi.message.service.MessageService;
 import com.xiaozhi.role.service.RoleService;
 import com.xiaozhi.summary.service.SummaryService;
@@ -65,6 +66,8 @@ class DeviceAppServiceTest {
     private IpLocationClient ipLocationClient;
 
     @Mock
+    private FirmwareService firmwareService;
+    @Mock
     private DeviceService deviceService;
     @Mock
     private DeviceRepository deviceRepository;
@@ -89,6 +92,7 @@ class DeviceAppServiceTest {
     @BeforeEach
     void setUp() {
         deviceAppService = new DeviceAppService();
+        ReflectionTestUtils.setField(deviceAppService, "firmwareService", firmwareService);
         ReflectionTestUtils.setField(deviceAppService, "ipLocationClient", ipLocationClient);
         ReflectionTestUtils.setField(deviceAppService, "deviceService", deviceService);
         ReflectionTestUtils.setField(deviceAppService, "deviceRepository", deviceRepository);
@@ -108,6 +112,22 @@ class DeviceAppServiceTest {
     }
 
     // 设备靠这两个值显示本地时间：时间戳是绝对时刻，偏移要跟随应用所在时区并随夏令时变化，不能写死东八区
+    @Test
+    void diagnosisChecksOwnershipBeforeInspectingRoleAndRegistry() {
+        DeviceBO device = new DeviceBO();
+        device.setUserId(42);
+        device.setRoleId(23);
+        device.setState(DeviceBO.DEVICE_STATE_ONLINE);
+        when(deviceService.getBO(DEVICE_ID)).thenReturn(device);
+        assertThatThrownBy(() -> deviceAppService.diagnose(DEVICE_ID, 43))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(roleService, dialogueServerRegistry);
+        when(roleService.getBO(23)).thenReturn(new RoleBO());
+        when(deviceAuthService.requiresDeviceToken(DEVICE_ID)).thenReturn(true);
+        assertThat(deviceAppService.diagnose(DEVICE_ID, 42))
+                .isEqualTo(new DeviceAppService.Diagnosis("1", true, false, true));
+    }
+
     @Test
     void handleOtaTellsTheDeviceTheAppZoneOffset() {
         Instant moment = Instant.parse("2026-07-01T00:00:00Z");
@@ -134,6 +154,13 @@ class DeviceAppServiceTest {
         Map<String, Object> websocket = (Map<String, Object>) response.get("websocket");
         assertThat(websocket).containsEntry("token", "sig.123")
                 .containsEntry("version", 2);
+    }
+
+    @Test
+    void handleOtaUsesScheduledFirmwareForBoundDevice() {
+        Map<String, String> release = Map.of("version", "2.0.0", "url", "https://fw.example.com/board/2.0.0.bin");
+        when(firmwareService.offer(any(), any())).thenReturn(release);
+        assertThat(deviceAppService.handleOta(otaRequest())).containsEntry("firmware", release);
     }
 
     @Test

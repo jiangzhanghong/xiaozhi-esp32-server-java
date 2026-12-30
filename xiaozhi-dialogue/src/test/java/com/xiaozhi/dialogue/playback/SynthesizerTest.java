@@ -2,6 +2,10 @@ package com.xiaozhi.dialogue.playback;
 
 import com.xiaozhi.ai.tts.TtsOverloadException;
 import com.xiaozhi.ai.tts.TtsService;
+import com.xiaozhi.ai.tts.StreamingTtsService;
+import java.util.function.Consumer;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import com.xiaozhi.common.Speech;
 import com.xiaozhi.communication.common.ChatSession;
 import com.xiaozhi.utils.AudioUtils;
@@ -51,6 +55,50 @@ class SynthesizerTest {
             played.add(inv.getArgument(0));
             return CompletableFuture.completedFuture(PlaybackResult.COMPLETED);
         }).when(player).play(any(Flux.class), any());
+    }
+
+    @Test
+    void streamingPlaysBeforeSentenceEndsAndCancelsInFlightWork() throws Exception {
+        var streaming = mock(StreamingTtsService.class);
+        var received = new CountDownLatch(1);
+        var closed = new CountDownLatch(1);
+        var stop = new CountDownLatch(1);
+        doAnswer(inv -> {
+            inv.<Consumer<byte[]>>getArgument(1).accept(new byte[]{1, 2});
+            try {
+                stop.await(15, TimeUnit.SECONDS);
+            } finally {
+                closed.countDown();
+            }
+            return null;
+        }).when(streaming).streamPcm(anyString(), any());
+        new StreamingSynthesizer(session, streaming, player, null).synthesize(S1);
+        var subscription = played.getFirst().subscribe(frame -> received.countDown());
+        try {
+            assertThat(received.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(closed.getCount()).isOne();
+            subscription.dispose();
+            assertThat(closed.await(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            stop.countDown();
+            subscription.dispose();
+        }
+    }
+
+    @Test
+    void streamingKeepsPcm16SamplesAlignedAcrossChunkBoundaries() throws Exception {
+        var streaming = mock(StreamingTtsService.class);
+        doAnswer(inv -> {
+            Consumer<byte[]> output = inv.getArgument(1);
+            output.accept(new byte[]{1, 2, 3});
+            output.accept(new byte[]{4, 5});
+            return null;
+        }).when(streaming).streamPcm(anyString(), any());
+        new StreamingSynthesizer(session, streaming, player, null).synthesize(S1);
+        var chunks = played.getFirst().map(Speech::getOutput).collectList().block();
+        assertThat(chunks).hasSize(2).allSatisfy(chunk -> assertThat(chunk.length % 2).isZero());
+        assertThat(chunks.stream().flatMapToInt(bytes -> java.util.stream.IntStream.range(0, bytes.length)
+                .map(i -> bytes[i] & 0xff)).toArray()).containsExactly(1, 2, 3, 4);
     }
 
     @Test

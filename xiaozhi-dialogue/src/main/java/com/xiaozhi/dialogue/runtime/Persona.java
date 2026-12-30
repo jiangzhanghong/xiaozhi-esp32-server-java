@@ -32,6 +32,7 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import com.xiaozhi.ai.llm.service.ModelTimeoutPolicy;
 import com.xiaozhi.ai.tool.ToolCallActivityRegistry;
+import com.xiaozhi.ai.tool.ToolSelection;
 import com.xiaozhi.ai.tool.session.ToolSession;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.util.StringUtils;
@@ -93,6 +94,7 @@ public class Persona {
 
     /** 模型首字与静默超时，超时走失败收尾与兜底话术；为 null 时不计时 */
     private ModelTimeoutPolicy modelTimeouts;
+    private ToolCallActivityRegistry toolActivity;
 
     /** 模型失败时向它要一句提示，为空时不补 */
     private FaultNotifier faultNotifier;
@@ -201,7 +203,8 @@ public class Persona {
             // 从 ToolsSessionHolder 获取实时工具列表（包含后注册的设备 MCP 工具）
             List<ToolCallback> liveTools = getSession().getToolsSessionHolder().getAllFunction();
 
-            List<ToolCallback> effectiveTools = useFunctionCall ? liveTools : new ArrayList<>();
+            List<ToolCallback> effectiveTools = useFunctionCall
+                    ? ToolSelection.select(liveTools, turn.userMessage.getText()) : List.of();
 
             ChatOptions chatOptions = ToolCallingChatOptions.builder()
                     .toolCallbacks(effectiveTools)
@@ -225,8 +228,17 @@ public class Persona {
             // 连接层的读超时管不到「响应头已到、正文半途停吐」，只能在流上对两次输出之间计时；
             // 超时照常走下面的失败收尾与兜底话术，否则上游卡住时设备永远停在「思考中」
             Flux<ChatResponse> chatFlux = chatModel.stream(prompt);
+            String key = ToolCallActivityRegistry.key(conversation.getOwnerId(), turn.turnId);
             if (modelTimeouts != null) {
-                chatFlux = modelTimeouts.guard(chatFlux, ToolCallActivityRegistry.key(conversation.getOwnerId(), turn.turnId));
+                chatFlux = modelTimeouts.guard(chatFlux, key);
+            }
+            if (!effectiveTools.isEmpty() && toolActivity != null) {
+                var watch = toolActivity.onSlowCall(key, () -> {
+                    if (currentTurn.get() == turn && turn.phase.get() == Phase.GENERATING && player.isDrained()) {
+                        say("请稍等，我正在处理。");
+                    }
+                });
+                chatFlux = chatFlux.doFinally(signal -> watch.dispose());
             }
             chatFlux = chatFlux
                 .doOnError(error -> {

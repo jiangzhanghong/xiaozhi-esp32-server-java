@@ -90,6 +90,20 @@ public abstract class ChatSession {
     @Getter
     @Setter
     protected volatile AudioParams deviceAudioParams;
+    @Getter
+    @Setter
+    private volatile boolean helloReceived;
+    /** 仅下一次开口有效，停止聆听时清除未使用的许可。 */
+    private final AtomicBoolean speakerConsent = new AtomicBoolean();
+
+    public void setSpeakerConsent(boolean consent) {
+        speakerConsent.set(consent);
+    }
+
+    public boolean consumeSpeakerConsent() {
+        return speakerConsent.getAndSet(false);
+    }
+
     /**
      * 会话的音频数据流。
      * 保留在 ChatSession 而非 Persona：audioSinks 是 VAD 驱动的音频输入缓冲，

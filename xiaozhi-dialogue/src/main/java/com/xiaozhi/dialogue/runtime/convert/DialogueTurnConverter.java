@@ -89,6 +89,13 @@ public class DialogueTurnConverter {
                 }
                 break;
             case ASSISTANT:
+                if (turn.getUsage() != null && turn.getUsage().getTotalTokens() != null
+                        && turn.getUsage().getTotalTokens() > 0) {
+                    messageBO.setTotalTokens(turn.getUsage().getTotalTokens());
+                }
+                if (turn.getTimeToFirstToken() != null && !turn.getTimeToFirstToken().isNegative()) {
+                    messageBO.setFirstTokenMs(turn.getTimeToFirstToken().toMillis());
+                }
                 messageBO.setCreateTime(DateUtils.toDateTime(turn.getAssistantMessageCreatedAt()));
                 if (!toolCallDetails.isEmpty()) {
                     try {

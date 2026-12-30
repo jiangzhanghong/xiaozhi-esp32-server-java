@@ -19,6 +19,7 @@ public class MessageDO extends BaseDO {
     private String deviceId;
     private String sender;
     private String message;
+    private Boolean remembered;
     /**
      * UserMessage 附加元数据的 JSON 序列化字符串（emotion/attachments 等）。
      * 仅 sender=user 的行可能有值，其他为 null。
@@ -31,4 +32,6 @@ public class MessageDO extends BaseDO {
     private String sessionId;
     private String source;
     private Integer roleId;
+    private Integer totalTokens;
+    private Long firstTokenMs;
 }

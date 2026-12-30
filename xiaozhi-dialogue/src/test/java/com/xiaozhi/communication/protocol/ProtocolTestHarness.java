@@ -18,6 +18,7 @@ import com.xiaozhi.communication.common.InstanceIdHolder;
 import com.xiaozhi.communication.common.MessageHandler;
 import com.xiaozhi.communication.common.RedisBroadcast;
 import com.xiaozhi.communication.common.SessionManager;
+import com.xiaozhi.communication.common.WakeElection;
 import com.xiaozhi.communication.domain.ListenMode;
 import com.xiaozhi.communication.message.MessageSender;
 import com.xiaozhi.communication.server.websocket.BinaryProtocolCodec;
@@ -27,6 +28,7 @@ import com.xiaozhi.communication.server.websocket.WebSocketHandler;
 import com.xiaozhi.device.service.DeviceService;
 import com.xiaozhi.dialogue.DialogueService;
 import com.xiaozhi.dialogue.audio.AecService;
+import com.xiaozhi.dialogue.audio.SpeakerReporter;
 import com.xiaozhi.dialogue.audio.VadService;
 import com.xiaozhi.dialogue.event.TtsPlaybackCompletedEvent;
 import com.xiaozhi.dialogue.llm.factory.PersonaFactory;
@@ -152,6 +154,8 @@ class ProtocolTestHarness {
     private final TtsServiceFactory ttsServiceFactory = mock(TtsServiceFactory.class);
     private final PersonaFactory personaFactory = mock(PersonaFactory.class);
     private final DeviceMcpService deviceMcpService = mock(DeviceMcpService.class);
+    private final SpeakerReporter speakerReporter = mock(SpeakerReporter.class);
+    private final WakeElection wakeElection = mock(WakeElection.class);
     private final StorageServiceFactory storageServiceFactory = mock(StorageServiceFactory.class);
     private final Path dataDir = createDataDir();
     private final RuntimePathConfig runtimePathConfig = new RuntimePathConfig();
@@ -193,7 +197,8 @@ class ProtocolTestHarness {
                 "eventPublisher", eventBus.publisher(),
                 "storageServiceFactory", storageServiceFactory,
                 "runtimePathConfig", runtimePathConfig,
-                "faultNotifier", faultNotifier);
+                "faultNotifier", faultNotifier,
+                "speakerReporter", speakerReporter);
 
         inject(faultNotifier, "ttsFactory", ttsServiceFactory);
 
@@ -209,7 +214,8 @@ class ProtocolTestHarness {
                 "instanceIdHolder", instanceIdHolder,
                 "redisBroadcast", redisBroadcast,
                 "bindingNotifier", bindingNotifier,
-                "deviceMcpService", deviceMcpService);
+                "deviceMcpService", deviceMcpService,
+                "wakeElection", wakeElection);
 
         inject(bindingNotifier,
                 "deviceService", deviceService,

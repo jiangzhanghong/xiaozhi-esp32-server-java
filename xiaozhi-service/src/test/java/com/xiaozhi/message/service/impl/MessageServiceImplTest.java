@@ -12,6 +12,7 @@ import com.xiaozhi.message.convert.MessageConvert;
 import com.xiaozhi.message.dal.mysql.dataobject.MessageDO;
 import com.xiaozhi.message.dal.mysql.mapper.MessageMapper;
 import com.xiaozhi.message.model.MessageProjection;
+import com.xiaozhi.message.model.DailyUsage;
 import com.xiaozhi.storage.service.StorageService;
 import com.xiaozhi.storage.service.StorageServiceFactory;
 import com.xiaozhi.support.MybatisPlusTestHelper;
@@ -91,6 +92,19 @@ class MessageServiceImplTest {
     @AfterEach
     void resetClock() {
         DateUtils.reset();
+    }
+
+    @Test
+    void usageScopesByUserAndFillsEmptyDaysWithoutInventingLatency() {
+        DateUtils.use(Clock.fixed(Instant.parse("2026-01-01T16:00:00Z"), ZoneId.of("Asia/Shanghai")));
+        LocalDate today = LocalDate.of(2026, 1, 2);
+        DailyUsage last = new DailyUsage(today, 5, 2, 30L, 42L);
+        when(messageMapper.dailyUsage(7, today.minusDays(6).atStartOfDay(), today.plusDays(1).atStartOfDay()))
+                .thenReturn(List.of(last));
+        var week = messageService.weeklyUsage(7);
+        assertThat(week).hasSize(7);
+        assertThat(week.getFirst()).isEqualTo(new DailyUsage(today.minusDays(6), 0, 0, null, null));
+        assertThat(week.getLast()).isEqualTo(last);
     }
 
     @Test

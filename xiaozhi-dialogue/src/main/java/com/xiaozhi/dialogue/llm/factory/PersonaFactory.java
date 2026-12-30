@@ -21,11 +21,15 @@ import com.xiaozhi.ai.llm.factory.ChatModelFactory;
 import com.xiaozhi.ai.stt.SttService;
 import com.xiaozhi.ai.stt.SttServiceFactory;
 import com.xiaozhi.ai.tts.TtsService;
+import com.xiaozhi.ai.tts.StreamingTtsService;
+import com.xiaozhi.dialogue.playback.StreamingSynthesizer;
+import org.springframework.beans.factory.annotation.Value;
 import com.xiaozhi.ai.tts.TtsServiceFactory;
 import com.xiaozhi.common.model.bo.RoleBO;
 import com.xiaozhi.role.service.RoleService;
 import com.xiaozhi.ai.tool.ToolRegistrationService;
 import com.xiaozhi.ai.tool.ToolsGlobalRegistry;
+import com.xiaozhi.ai.tool.ToolCallActivityRegistry;
 import com.xiaozhi.ai.tool.ToolsSessionHolder;
 import com.xiaozhi.ai.llm.service.ModelTimeoutPolicy;
 import com.xiaozhi.dialogue.adapter.ChatSessionToolAdapter;
@@ -46,6 +50,9 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Component
 public class PersonaFactory {
+    @Value("${xiaozhi.tts.stream-pcm:false}")
+    private boolean streamPcm;
+
     @Resource
     private MessageService chatMessageService;
     @Resource
@@ -79,6 +86,8 @@ public class PersonaFactory {
     private FaultNotifier faultNotifier;
     @Resource
     private ToolsGlobalRegistry toolsGlobalRegistry;
+    @Resource
+    private ToolCallActivityRegistry toolActivity;
 
     /**
      * 会话的 Persona，没有就按给定的设备与角色建一个。
@@ -143,6 +152,7 @@ public class PersonaFactory {
                 .sttHotwords(Hotword.parse(role.getSttHotwords()))
                 .chatModel(chatModel)
                 .modelTimeouts(modelTimeoutPolicy)
+                .toolActivity(toolActivity)
                 .faultNotifier(faultNotifier)
                 .synthesizer(synthesizer)
                 .player(player)
@@ -229,6 +239,9 @@ public class PersonaFactory {
         TtsService ttsService = ttsFactory.getTtsService(role);
         // 角色的音色说不出来时改用默认音色；角色本来就用默认音色时没有另一个可换，别让同一个服务失败两次
         TtsService fallbackTts = ttsFactory.getDefaultTtsService();
+        if (streamPcm && ttsService instanceof StreamingTtsService streaming) {
+            return new StreamingSynthesizer(session, streaming, player, fallbackTts == ttsService ? null : fallbackTts);
+        }
         return SynthesizerFactory.create(session, ttsService, player,
                 fallbackTts == ttsService ? null : fallbackTts);
     }

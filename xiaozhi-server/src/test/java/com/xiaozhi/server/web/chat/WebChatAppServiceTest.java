@@ -97,7 +97,7 @@ class WebChatAppServiceTest {
         return invocation -> {
             Consumer<TextChatService.CompletedTurn> callback = invocation.getArgument(5);
             return Flux.just(ChatToken.content(reply))
-                .doOnComplete(() -> callback.accept(new TextChatService.CompletedTurn(reply, assistantCreatedAt, List.of())));
+                .doOnComplete(() -> callback.accept(new TextChatService.CompletedTurn(reply, assistantCreatedAt, List.of(), 1220, 42L)));
         };
     }
 
@@ -288,6 +288,10 @@ class WebChatAppServiceTest {
             .containsExactly(MessageBO.SENDER_USER, MessageBO.SENDER_ASSISTANT);
         assertThat(messages).extracting(MessageBO::getMessage).containsExactly("在吗", "在的");
         assertThat(messages.get(1).getCreateTime()).isEqualTo(assistantCreatedAt);
+        assertThat(messages.getFirst().getTotalTokens()).isNull();
+        assertThat(messages.getFirst().getFirstTokenMs()).isNull();
+        assertThat(messages.getLast().getTotalTokens()).isEqualTo(1220);
+        assertThat(messages.getLast().getFirstTokenMs()).isEqualTo(42L);
         assertThat(messages).allSatisfy(message -> {
             assertThat(message.getSource()).isEqualTo(MessageBO.SOURCE_WEB);
             assertThat(message.getDeviceId()).isEqualTo("web:9");
@@ -362,6 +366,7 @@ class WebChatAppServiceTest {
     @Test
     void resumedSessionIsNotCreatedAgain() {
         when(roleService.getBO(1)).thenReturn(role());
+        when(conversationService.get("s-1")).thenReturn(savedConversation("s-1", 9));
         when(textChatService.openConversation(eq("web:9"), eq(9), any(RoleBO.class), eq("s-1")))
             .thenReturn(mock(Conversation.class));
         when(textChatService.streamTurn(any(Conversation.class), any(RoleBO.class), anyString(), anyList(),
@@ -373,6 +378,15 @@ class WebChatAppServiceTest {
 
         verify(conversationService).checkAccess("s-1", 9);
         verify(conversationService, never()).create(anyString(), any(), any(), anyString());
+    }
+
+    @Test
+    void cannotResumeAnotherRolesConversation() {
+        when(roleService.getBO(2)).thenReturn(role());
+        when(conversationService.get("s-1")).thenReturn(savedConversation("s-1", 9));
+        assertThatThrownBy(() -> webChatAppService.openSession(9, 2, "s-1"))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("角色不匹配");
+        verify(textChatService, never()).openConversation(anyString(), any(), any(), anyString());
     }
 
     @Test

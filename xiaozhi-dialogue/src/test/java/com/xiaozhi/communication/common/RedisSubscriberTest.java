@@ -9,6 +9,7 @@ import com.xiaozhi.common.port.ProviderTokenClient;
 import com.xiaozhi.config.service.ConfigService;
 import com.xiaozhi.dialogue.audio.VadService;
 import com.xiaozhi.dialogue.llm.factory.PersonaFactory;
+import com.xiaozhi.dialogue.llm.tool.mcp.device.DeviceMcpService;
 import com.xiaozhi.role.service.RoleService;
 import com.xiaozhi.storage.service.StorageServiceFactory;
 import com.xiaozhi.utils.JsonUtil;
@@ -25,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -71,6 +73,23 @@ class RedisSubscriberTest {
         ReflectionTestUtils.setField(subscriber, "tokenClient", tokenClient);
         ReflectionTestUtils.setField(subscriber, "roleService", roleService);
         ReflectionTestUtils.setField(subscriber, "vadService", vadService);
+    }
+
+    @Test
+    void screenshotOnlyTargetsTheOwnersCurrentSession() {
+        var mcp = mock(DeviceMcpService.class);
+        ReflectionTestUtils.setField(subscriber, "deviceMcpService", mcp);
+        var session = mock(ChatSession.class);
+        var device = new DeviceBO();
+        device.setUserId(7);
+        when(session.getDevice()).thenReturn(device);
+        when(sessionManager.getSessionByDeviceId("one")).thenReturn(session);
+        subscriber.onScreenshot(JsonUtil.toJson(new ScreenshotExchange.Capture(8, "one", "wrong")));
+        subscriber.onScreenshot(JsonUtil.toJson(new ScreenshotExchange.Capture(7, "offline", "offline")));
+        subscriber.onScreenshot(JsonUtil.toJson(new ScreenshotExchange.Capture(7, "one", "right")));
+        verify(mcp, timeout(2000)).callSessionTool(session, "self.screen.snapshot",
+            java.util.Map.of("url", "right", "quality", 80));
+        verify(mcp, times(1)).callSessionTool(any(), any(), any());
     }
 
     @Test

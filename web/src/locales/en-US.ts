@@ -745,6 +745,21 @@ export default {
   },
 
   dashboard: {
+    noDialogue: 'Check the dialogue service and Redis registration',
+    noToken: 'Online. Enable device token checks and remove this device from the bypass list for announcements',
+    week: 'Last seven days',
+    messageCount: 'Messages',
+    latency: 'Avg. TTFT',
+    cards: 'Cards',
+    table: 'Table',
+    check: 'Check connection',
+    broadcast: 'Send announcement',
+    queued: 'Announcement queued',
+    sendFailed: 'Unable to queue announcement',
+    missingRole: 'Assign a valid agent in device settings',
+    offlineHint: 'Offline. Check power, Wi-Fi and OTA URL',
+    standbyHint: 'On standby. Wake the device and retry',
+    healthy: 'Online with an assigned agent',
     stat: {
       devices: 'Total Devices',
       roles: 'Total Roles',
@@ -872,6 +887,15 @@ export default {
   },
 
   chat: {
+    knowledge: 'Memory and knowledge',
+    documents: 'Reference documents',
+    importDocument: 'Import document',
+    documentLimits: 'PDF (up to 20 pages), DOCX, TXT, MD or CSV. Up to 1 MiB per file, 48 KiB extracted text and 16 files per role.',
+    facts: 'Long-term memory and relationships',
+    rememberHint: 'Start a single-line message with 记住: to save up to 240 characters across conversations. Forgetting keeps the original chat.',
+    forget: 'Forget',
+    loadEarlier: 'Load earlier memories',
+    referencePrivacy: 'Private to this account and role. Memories and relevant passages are sent to the role’s model.',
     selectRole: 'Select Role',
     noRole: 'No Role',
     newChat: 'New Chat',

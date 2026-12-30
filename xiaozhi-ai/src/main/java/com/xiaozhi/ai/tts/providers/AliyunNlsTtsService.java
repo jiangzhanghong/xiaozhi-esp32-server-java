@@ -8,7 +8,8 @@ import com.alibaba.nls.client.protocol.tts.SpeechSynthesizerListener;
 import com.alibaba.nls.client.protocol.tts.SpeechSynthesizerResponse;
 import com.xiaozhi.ai.tts.TtsFailedException;
 import com.xiaozhi.ai.tts.TtsRetryPolicy;
-import com.xiaozhi.ai.tts.TtsService;
+import com.xiaozhi.ai.tts.StreamingTtsService;
+import java.util.function.Consumer;
 import com.xiaozhi.ai.tts.XiaozhiTtsOptions;
 import com.xiaozhi.common.model.bo.ConfigBO;
 import com.xiaozhi.common.port.ProviderTokenClient;
@@ -17,7 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
-public class AliyunNlsTtsService implements TtsService {
+public class AliyunNlsTtsService implements StreamingTtsService {
     private static final String PROVIDER_NAME = "aliyun-nls";
     /** 阿里云NLS服务的默认URL */
     private static final String NLS_URL = "wss://nls-gateway.aliyuncs.com/ws/v1";
@@ -146,6 +147,29 @@ public class AliyunNlsTtsService implements TtsService {
 
     private Path synthesizeOnce(String text) throws Exception {
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        synthesize(text, OutputFormatEnum.WAV, outputStream::writeBytes);
+        byte[] audioData = outputStream.toByteArray();
+        if (audioData.length == 0) {
+            throw new TtsFailedException("未生成音频数据");
+        }
+        Path filePath = Path.of(outputPath, getAudioFileName());
+        File outputDir = new File(outputPath);
+        if (!outputDir.exists()) {
+            outputDir.mkdirs();
+        }
+        try (FileOutputStream fileOutputStream = new FileOutputStream(filePath.toFile())) {
+            fileOutputStream.write(audioData);
+        }
+        return filePath;
+    }
+
+    @Override
+    public void streamPcm(String text, Consumer<byte[]> output) throws Exception {
+        synthesize(text, OutputFormatEnum.PCM, output);
+    }
+
+    private void synthesize(String text, OutputFormatEnum format, Consumer<byte[]> output) throws Exception {
+        AtomicBoolean failed = new AtomicBoolean();
         CountDownLatch latch = new CountDownLatch(1);
         NlsClient client = null;
         SpeechSynthesizer synthesizer = null;
@@ -164,6 +188,7 @@ public class AliyunNlsTtsService implements TtsService {
 
                 @Override
                 public void onFail(SpeechSynthesizerResponse response) {
+                    failed.set(true);
                     log.warn("NLS语音合成失败 - TaskId: {}, Status: {}, StatusText: {}",
                             response.getTaskId(), response.getStatus(), response.getStatusText());
                     latch.countDown();
@@ -173,16 +198,12 @@ public class AliyunNlsTtsService implements TtsService {
                 public void onMessage(ByteBuffer message) {
                     byte[] buffer = new byte[message.remaining()];
                     message.get(buffer);
-                    try {
-                        outputStream.write(buffer);
-                    } catch (IOException e) {
-                        log.error("写入音频数据失败", e);
-                    }
+                    output.accept(buffer);
                 }
             });
 
             synthesizer.setAppKey(config.getApiKey());
-            synthesizer.setFormat(OutputFormatEnum.WAV);
+            synthesizer.setFormat(format);
             synthesizer.setSampleRate(SampleRateEnum.SAMPLE_RATE_16K);
             synthesizer.setVoice(getVoiceName());
             synthesizer.setVolume(100);
@@ -194,19 +215,9 @@ public class AliyunNlsTtsService implements TtsService {
             if (!latch.await(30, TimeUnit.SECONDS)) {
                 throw new TtsFailedException("语音合成超时");
             }
-            byte[] audioData = outputStream.toByteArray();
-            if (audioData.length == 0) {
-                throw new TtsFailedException("未生成音频数据");
+            if (failed.get()) {
+                throw new TtsFailedException("NLS 语音合成失败");
             }
-            Path filePath = Path.of(outputPath, getAudioFileName());
-            File outputDir = new File(outputPath);
-            if (!outputDir.exists()) {
-                outputDir.mkdirs();
-            }
-            try (FileOutputStream fileOutputStream = new FileOutputStream(filePath.toFile())) {
-                fileOutputStream.write(audioData);
-            }
-            return filePath;
         } finally {
             // 不论成功、失败还是被中断都要关闭synthesizer，否则成功路径的连接永远不会释放；
             // client 由缓存统一管理复用，这里只归还引用计数

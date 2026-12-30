@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.metadata.DefaultUsage;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -112,12 +113,16 @@ class DialogueTurnConverterTest {
                 .assistantMessage(new AssistantMessage("你好呀"))
                 .conversation(conversation)
                 .userMessageCreatedAt(now)
+                .usage(new DefaultUsage(10, 5))
                 .assistantMessageCreatedAt(now.plusMillis(300))
                 .build();
 
         List<MessageBO> messages = converter.toMessages(turn);
 
         assertThat(messages).hasSize(2);
+        assertThat(messages.getFirst().getTotalTokens()).isNull();
+        assertThat(messages.get(1).getTotalTokens()).isEqualTo(15);
+        assertThat(messages.get(1).getFirstTokenMs()).isEqualTo(300);
         assertThat(messages.get(1).getSender()).isEqualTo(MessageBO.SENDER_ASSISTANT);
     }
 }
