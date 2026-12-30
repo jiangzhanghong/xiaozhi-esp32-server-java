@@ -57,7 +57,6 @@ public class EdgeTtsService implements TtsService {
 
         String filename = new TTS(voiceObj, text)
                 .findHeadHook()
-                .isRateLimited(true)
                 .storage(outputPath)
                 .voicePitch(pitch)
                 .voiceRate(rate)

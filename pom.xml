@@ -48,7 +48,7 @@
         <hutool.version>5.8.21</hutool.version>
         <archunit.version>1.3.0</archunit.version>
         <!-- 音频/AI SDK -->
-        <edge-tts.version>1.3.3</edge-tts.version>
+        <edge-tts.version>1.3.4</edge-tts.version>
         <concentus.version>1.0.2</concentus.version>
         <vorbis.version>0.8</vorbis.version>
         <vosk.version>0.3.45</vosk.version>
