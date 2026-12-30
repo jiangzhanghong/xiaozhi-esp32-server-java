@@ -94,6 +94,7 @@ docker compose exec mysql mysqldump -u xiaozhi -p123456 xiaozhi > backup.sql
 | `SPRING_PROFILES_ACTIVE` | `dev` | 生产改 `prod` |
 | `HOST_IP` | 空 | 下发给设备的服务器 IP，局域网部署必须填，见[连接设备](#4-连接设备) |
 | `XIAOZHI_DEVICE_AUTH_SECRET` | 空 | 设备接入鉴权密钥 |
+| `XIAOZHI_DEVICE_AUTH_KEY_HASHES` | 空 | [独立设备密钥](implementation/communication.md#独立设备密钥)摘要列表，主动播报、提醒与设备声纹回传需要 |
 
 全部配置项见[配置说明](./CONFIGURATION.md#环境变量)。
 

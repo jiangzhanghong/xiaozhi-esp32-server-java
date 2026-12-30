@@ -100,7 +100,8 @@ public class DeviceAppService {
     private int websocketProtocolVersion;
 
 
-    public record Diagnosis(String state, boolean roleBound, boolean dialogueRegistered, boolean tokenRequired) {}
+    public record Diagnosis(String state, boolean roleBound, boolean dialogueRegistered, boolean tokenRequired,
+                            boolean deviceKeyConfigured) {}
 
     public Diagnosis diagnose(String deviceId, int userId) {
         DeviceBO device = deviceService.getBO(deviceId);
@@ -109,7 +110,7 @@ public class DeviceAppService {
         }
         boolean roleBound = device.getRoleId() != null && roleService.getBO(device.getRoleId()) != null;
         return new Diagnosis(device.getState(), roleBound, !dialogueServerRegistry.getAvailableServers().isEmpty(),
-                deviceAuthService.requiresDeviceToken(deviceId));
+                deviceAuthService.requiresDeviceToken(deviceId), deviceAuthService.hasDeviceKey(deviceId));
     }
 
     public PageResult<DeviceResp> page(DevicePageReq req, Integer userId) {
@@ -164,7 +165,7 @@ public class DeviceAppService {
     /** 扫码绑定：要求设备近期在线（10 分钟内有有效验证码）防止静态二维码被抢绑 */
     @Transactional
     public DeviceResp scanBind(DeviceScanBindReq req, Integer userId) {
-        String deviceId = normalizeDeviceId(req.getDeviceId());
+        String deviceId = DeviceBO.normalizeMac(req.getDeviceId());
         if (!DeviceBO.isMacAddress(deviceId)) {
             throw new IllegalArgumentException("设备ID不正确");
         }
@@ -194,11 +195,6 @@ public class DeviceAppService {
         verifyCodeService.deleteByDeviceId(deviceId);
 
         return deviceConvert.toResp(device, selectedRole.getRoleName());
-    }
-
-    /** 归一化 MAC：二维码贴纸与设备上报都可能是大写或 '-' 分隔，统一成小写冒号格式，避免缓存键与查询键分叉 */
-    private String normalizeDeviceId(String raw) {
-        return raw == null ? "" : raw.trim().replace('-', ':').toLowerCase();
     }
 
     @Transactional
@@ -330,7 +326,7 @@ public class DeviceAppService {
             }
         }
 
-        String deviceId = normalizeDeviceId(req.getDeviceId());
+        String deviceId = DeviceBO.normalizeMac(req.getDeviceId());
         DeviceBO boundDevice = deviceService.getBO(deviceId);
         Map<String, Object> otaResponse = new HashMap<>();
 
@@ -414,7 +410,7 @@ public class DeviceAppService {
         if (!StringUtils.hasText(rawDeviceId) || !DeviceBO.isMacAddress(rawDeviceId)) {
             return false;
         }
-        String deviceId = normalizeDeviceId(rawDeviceId);
+        String deviceId = DeviceBO.normalizeMac(rawDeviceId);
         DeviceBO device = deviceService.getBO(deviceId);
         if (device == null) {
             return false;

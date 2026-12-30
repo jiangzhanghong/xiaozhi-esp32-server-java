@@ -4,6 +4,7 @@ import com.xiaozhi.common.model.bo.DeviceBO;
 import com.xiaozhi.communication.auth.DeviceAuthService;
 import com.xiaozhi.device.model.DeviceNotification;
 import com.xiaozhi.device.service.DeviceNotificationService;
+import com.xiaozhi.dialogue.playback.PlaybackResult;
 import com.xiaozhi.dialogue.runtime.Persona;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Slf4j
 @Component
@@ -45,30 +47,52 @@ public class DeviceNotificationDispatcher {
     }
 
     private void deliver(DeviceNotification item) throws MqttException {
-        if (!auth.requiresDeviceToken(item.deviceId())) {
+        if (!auth.hasDeviceKey(item.deviceId())) {
             return;
         }
-        ChatSession session = sessions.getSessionByDeviceId(item.deviceId());
+        String mac = DeviceBO.normalizeMac(item.deviceId());
+        ChatSession session = sessions.getSessionByDeviceId(mac);
         if (session == null) {
             if (item.wakeAt() == null && mqtt.isPresent() && mqtt.get().available()
-                    && registry.getInstance(item.deviceId()) == null && notifications.claimWake(item.id())) {
-                mqtt.get().wake(item.deviceId(), item.id());
+                    && registry.getInstance(mac) == null && notifications.claimWake(item.id())) {
+                mqtt.get().wake(mac, item.id())
+                        .thenRunAsync(() -> notifications.confirmWake(item.id()))
+                        .exceptionally(error -> {
+                            log.warn("设备唤醒未确认，稍后重试，编号 {}", item.id(), error);
+                            return null;
+                        });
             }
             return;
         }
         DeviceBO device = session.getDevice();
         Persona persona = session.getPersona();
         if (device == null || !Integer.valueOf(item.userId()).equals(device.getUserId())
-                || !item.deviceId().equals(device.getDeviceId()) || persona == null
+                || !mac.equals(device.getDeviceId()) || persona == null || persona.getSynthesizer() == null
+                || !session.isDeviceVerified()
                 || !session.isHelloReceived() || !session.isAudioChannelOpen()
                 || session.getDeviceState() != DeviceState.IDLE || session.getDialogueContext().isInFarewell()
                 || session.getPlayer() == null || session.getPlayer().hasContent()) {
             return;
         }
-        if (notifications.remove(item.id(), item.deviceId(), item.userId())) {
+        String claimId = UUID.randomUUID().toString();
+        if (!notifications.claim(item.id(), claimId)) {
+            return;
+        }
+        try {
             session.markActive();
-            persona.say(item.content());
-            log.info("已提交设备播报，编号 {}", item.id());
+            persona.getSynthesizer().notifyDevice(item.content()).whenCompleteAsync((result, error) -> {
+                if (result == PlaybackResult.COMPLETED && session.isAudioChannelOpen()) {
+                    notifications.complete(item.id(), claimId);
+                } else {
+                    notifications.retry(item.id(), claimId);
+                }
+            }).exceptionally(error -> {
+                log.warn("设备播报结果处理失败，编号 {}", item.id(), error);
+                return null;
+            });
+        } catch (RuntimeException e) {
+            notifications.retry(item.id(), claimId);
+            throw e;
         }
     }
 }

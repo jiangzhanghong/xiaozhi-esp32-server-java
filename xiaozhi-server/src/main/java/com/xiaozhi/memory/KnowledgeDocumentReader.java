@@ -2,6 +2,7 @@ package com.xiaozhi.memory;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.xml.stream.XMLInputFactory;
@@ -9,14 +10,18 @@ import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.Writer;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.concurrent.Semaphore;
 import java.util.zip.ZipInputStream;
 
 /** 只保留纯文本，不把文件写到服务器目录。 */
 record KnowledgeDocumentReader(String name, String content) {
     private static final int MAX_TEXT_BYTES = 48 * 1024;
+
+    private static final Semaphore PDF_SLOTS = new Semaphore(2);
 
     static KnowledgeDocumentReader read(MultipartFile file) {
         String name = file.getOriginalFilename();
@@ -29,11 +34,30 @@ record KnowledgeDocumentReader(String name, String content) {
         String text;
         try (var input = file.getInputStream()) {
             if (lower.endsWith(".pdf")) {
+                if (!PDF_SLOTS.tryAcquire()) {
+                    throw new IllegalArgumentException("PDF 解析繁忙，请稍后再试");
+                }
                 try (var pdf = Loader.loadPDF(input.readAllBytes())) {
                     if (pdf.isEncrypted() || pdf.getNumberOfPages() > 20) {
                         throw new IllegalArgumentException("仅支持不超过 20 页的未加密 PDF");
                     }
-                    text = new PDFTextStripper().getText(pdf);
+                    // PDFBox 先缓存一页的字形再写出文本，两处都必须有上限。
+                    var stripper = new PDFTextStripper() {
+                        private int glyphs;
+
+                        @Override
+                        protected void processTextPosition(TextPosition position) {
+                            if (++glyphs > MAX_TEXT_BYTES) {
+                                throw new IllegalArgumentException("PDF 字形过多");
+                            }
+                            super.processTextPosition(position);
+                        }
+                    };
+                    var output = new LimitedText();
+                    stripper.writeText(pdf, output);
+                    text = output.text.toString();
+                } finally {
+                    PDF_SLOTS.release();
                 }
             } else if (lower.endsWith(".docx")) {
                 text = wordText(new ZipInputStream(input));
@@ -50,6 +74,21 @@ record KnowledgeDocumentReader(String name, String content) {
             throw new IllegalArgumentException("文档应包含不超过 48 KiB 的有效正文");
         }
         return new KnowledgeDocumentReader(name, text);
+    }
+
+    private static final class LimitedText extends Writer {
+        private final StringBuilder text = new StringBuilder();
+
+        @Override
+        public void write(char[] data, int offset, int length) {
+            if (length > MAX_TEXT_BYTES - text.length()) {
+                throw new IllegalArgumentException("PDF 正文过长");
+            }
+            text.append(data, offset, length);
+        }
+
+        @Override public void flush() {}
+        @Override public void close() {}
     }
 
     private static String wordText(ZipInputStream zip) throws IOException, XMLStreamException {

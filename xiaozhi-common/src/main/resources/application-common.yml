@@ -99,6 +99,7 @@ xiaozhi:
   # 由环境变量 XIAOZHI_DEVICE_AUTH_SECRET 提供，server 与 dialogue 必须同值。
   device-auth:
     secret: ${XIAOZHI_DEVICE_AUTH_SECRET:}
+    key-hashes: ${XIAOZHI_DEVICE_AUTH_KEY_HASHES:}  # MAC=设备密钥的 SHA-256 十六进制摘要，逗号分隔
     expire-seconds: 2592000
     allowed-devices:  # 逗号分隔的设备MAC，白名单免 token
   runtime:

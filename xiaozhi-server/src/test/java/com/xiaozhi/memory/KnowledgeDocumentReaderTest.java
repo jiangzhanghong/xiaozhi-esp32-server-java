@@ -38,6 +38,12 @@ class KnowledgeDocumentReaderTest {
 
     @Test
     void extractsPdfText() throws IOException {
+        assertThat(read("a.pdf", pdf("Guide"))).isEqualTo("Guide");
+        byte[] oversized = pdf("A".repeat(50_000));
+        assertThatIllegalArgumentException().isThrownBy(() -> read("a.pdf", oversized));
+    }
+
+    private byte[] pdf(String text) throws IOException {
         var output = new ByteArrayOutputStream();
         try (PDDocument doc = new PDDocument()) {
             var page = new PDPage();
@@ -46,12 +52,12 @@ class KnowledgeDocumentReaderTest {
                 stream.beginText();
                 stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
                 stream.newLineAtOffset(50, 80);
-                stream.showText("Guide");
+                stream.showText(text);
                 stream.endText();
             }
             doc.save(output);
         }
-        assertThat(read("a.pdf", output.toByteArray())).isEqualTo("Guide");
+        return output.toByteArray();
     }
 
     @Test

@@ -63,6 +63,7 @@ class SessionManagerTest {
         register(freshSession);
         sessionManager.removeSession(staleSession.getSessionId());
         assertThat(sessionManager.getSessionByDeviceId(DEVICE_ID)).isSameAs(freshSession);
+        assertThat(sessionManager.getSessionByDeviceId("AA-BB-CC-11-22-33")).isSameAs(freshSession);
 
         sessionManager.removeSession(freshSession.getSessionId());
         assertThat(sessionManager.getSessionByDeviceId(DEVICE_ID)).isNull();

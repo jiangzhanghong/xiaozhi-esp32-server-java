@@ -62,6 +62,28 @@ class DeviceAuthHandshakeInterceptorTest {
     }
 
     @Test
+    void provisionedDeviceNeedsItsOwnKeyAndGetsCanonicalIdentity() throws Exception {
+        String key = "a".repeat(64);
+        String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(key.getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+        ReflectionTestUtils.setField(authService, "keyHashesConfig", DEVICE_ID + "=" + hash);
+        ReflectionTestUtils.invokeMethod(authService, "init");
+        var request = new MockHttpServletRequest();
+        request.addHeader("device-id", "AA-BB-CC-DD-EE-FF");
+        request.addHeader("Authorization", "Bearer " + authService.generateDeviceToken(DEVICE_ID));
+        assertThat(handshake(request, new MockHttpServletResponse())).isFalse();
+        request.addHeader("X-Device-Key", "b".repeat(64));
+        assertThat(handshake(request, new MockHttpServletResponse())).isFalse();
+        request.removeHeader("X-Device-Key");
+        request.addHeader("X-Device-Key", key);
+        var attributes = new HashMap<String, Object>();
+        assertThat(interceptor.beforeHandshake(new ServletServerHttpRequest(request),
+                new ServletServerHttpResponse(new MockHttpServletResponse()), null, attributes)).isTrue();
+        assertThat(attributes).containsEntry(DeviceAuthHandshakeInterceptor.ATTR_DEVICE_ID, DEVICE_ID)
+                .containsEntry(DeviceAuthHandshakeInterceptor.ATTR_DEVICE_VERIFIED, true);
+    }
+
+    @Test
     void rejectsDeviceWithoutToken() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("device-id", DEVICE_ID);

@@ -2,7 +2,6 @@ package com.xiaozhi.dialogue.audio;
 
 import com.xiaozhi.ai.stt.SpeakerRecognition;
 import com.xiaozhi.common.model.bo.DeviceBO;
-import com.xiaozhi.communication.auth.DeviceAuthService;
 import com.xiaozhi.communication.common.ChatSession;
 import com.xiaozhi.dialogue.runtime.SpeechTurn;
 import com.xiaozhi.utils.JsonUtil;
@@ -20,13 +19,12 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class SpeakerReporter {
     private final Optional<SpeakerRecognition> recognition;
-    private final DeviceAuthService auth;
 
     /** 只回传给本轮设备，不写入对话历史，也不提供给模型或工具。 */
     public void report(ChatSession session, SpeechTurn turn, List<byte[]> frames) {
         DeviceBO device = session.getDevice();
         if (!turn.hasSpeakerConsent() || recognition.isEmpty() || device == null || device.getUserId() == null
-                || !auth.requiresDeviceToken(device.getDeviceId())) {
+                || !session.isDeviceVerified()) {
             return;
         }
         Thread.startVirtualThread(() -> {

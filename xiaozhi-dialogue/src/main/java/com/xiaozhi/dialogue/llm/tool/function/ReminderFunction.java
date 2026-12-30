@@ -29,8 +29,8 @@ public class ReminderFunction implements ToolsGlobalRegistry.GlobalFunction {
         return FunctionToolCallback.builder(getToolName(), (Map<String, String> params, ToolContext context) -> {
             ChatSession current = ToolContextSessions.sessionOf(sessions, context);
             DeviceBO device = current != null ? current.getDevice() : null;
-            if (device == null || device.getUserId() == null || !DeviceBO.isMacAddress(device.getDeviceId())) {
-                return "请在已绑定的实体设备上设置提醒";
+            if (device == null || !current.isDeviceVerified() || device.getUserId() == null || !DeviceBO.isMacAddress(device.getDeviceId())) {
+                return "请在已绑定并验证独立密钥的实体设备上设置提醒";
             }
             String time = params.get("time");
             if (time == null) {
@@ -44,7 +44,7 @@ public class ReminderFunction implements ToolsGlobalRegistry.GlobalFunction {
             } catch (DateTimeParseException e) {
                 return "无法识别提醒时间";
             } catch (IllegalArgumentException e) {
-                return "提醒需要设备令牌鉴权，请联系管理员检查配置";
+                return "提醒需要设备独立密钥，请联系管理员检查配置";
             }
         }).description("用户明确要求设定一次性语音提醒或闹钟时调用。时间不明确时先询问，不能设置重复闹钟。")
             .inputSchema("""

@@ -746,7 +746,7 @@ export default {
 
   dashboard: {
     noDialogue: '未发现对话服务，请检查 dialogue 进程与 Redis 注册状态',
-    noToken: '设备在线，主动播报需开启设备令牌鉴权并移出免检名单',
+    noToken: '设备在线，主动播报需开启令牌鉴权并配置设备独立密钥',
     week: '近七天对话统计',
     messageCount: '消息数',
     latency: '平均首字',

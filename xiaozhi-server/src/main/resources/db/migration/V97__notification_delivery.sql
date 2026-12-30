@@ -1,0 +1,5 @@
+ALTER TABLE sys_device_notification
+    ADD COLUMN wakeRetryAt DATETIME NULL,
+    ADD COLUMN claimId CHAR(36) NULL,
+    ADD COLUMN retryAt DATETIME NULL,
+    ADD COLUMN attempts TINYINT UNSIGNED NOT NULL DEFAULT 0;

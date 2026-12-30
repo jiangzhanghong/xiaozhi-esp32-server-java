@@ -65,6 +65,8 @@ public class WebSocketHandler extends AbstractWebSocketHandler {
                 new WebSocketChatSession(
                         new ConcurrentWebSocketSessionDecorator(session, sendTimeLimitMs, sendBufferSizeLimit,
                                 ConcurrentWebSocketSessionDecorator.OverflowStrategy.DROP));
+        chatSession.setDeviceVerified(Boolean.TRUE.equals(
+                session.getAttributes().get(DeviceAuthHandshakeInterceptor.ATTR_DEVICE_VERIFIED)));
         chatSession.setProtocolVersion(resolveProtocolVersion(
                 parseVersion(session.getHandshakeHeaders().getFirst("Protocol-Version")), session.getId()));
         messageHandler.afterConnection(chatSession, deviceId);

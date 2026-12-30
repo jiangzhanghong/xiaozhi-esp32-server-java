@@ -47,6 +47,7 @@ public abstract class Player {
     /** 默认情况下为 false，随下行 start/stop 报文切换 */
     @Getter
     private volatile boolean isPlaying;
+    private final AtomicBoolean notification = new AtomicBoolean();
 
     /** 工具调用期间暂不因队列排空而发 tts stop */
     @Getter
@@ -92,7 +93,9 @@ public abstract class Player {
     protected void sendStart() {
         messageService.sendTtsMessage(session, null, "start");
         setPlaying(true);
-        session.transitionTo(DeviceState.SPEAKING);
+        if (!notification.get()) {
+            session.transitionTo(DeviceState.SPEAKING);
+        }
     }
 
     /**
@@ -245,7 +248,9 @@ public abstract class Player {
             try {
                 messageService.sendTtsMessage(session, null, "stop");
                 setPlaying(false);
-                session.transitionTo(DeviceState.LISTENING);
+                if (!finishNotification()) {
+                    session.transitionTo(DeviceState.LISTENING);
+                }
             } finally {
                 closeRecording();
             }
@@ -272,6 +277,28 @@ public abstract class Player {
             functionAfterChat = null;
             afterChat.run();
         }
+    }
+
+    /** 只从空闲进入主动播报，结束时不覆盖期间开始的聆听或思考。 */
+    public CompletableFuture<PlaybackResult> playNotification(Flux<Speech> speech) {
+        if (!session.transitionIf(DeviceState.IDLE, DeviceState.SPEAKING)) {
+            return CompletableFuture.completedFuture(PlaybackResult.FAILED);
+        }
+        notification.set(true);
+        try {
+            return play(speech);
+        } catch (RuntimeException e) {
+            finishNotification();
+            throw e;
+        }
+    }
+
+    private boolean finishNotification() {
+        if (!notification.getAndSet(false)) {
+            return false;
+        }
+        session.transitionIf(DeviceState.SPEAKING, DeviceState.IDLE);
+        return true;
     }
 
     /** 播放非回复音频（问候语、提示、音乐等） */
@@ -348,6 +375,7 @@ public abstract class Player {
 
     /** 用于中断或用户打断时清理资源；自然说完走 sendStop，内部不调本方法 */
     public void stop() {
+        finishNotification();
         setPlaying(false);
     }
 }

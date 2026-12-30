@@ -56,6 +56,7 @@ export interface DeviceDiagnosis {
   roleBound: boolean
   dialogueRegistered: boolean
   tokenRequired: boolean
+  deviceKeyConfigured: boolean
 }
 
 export function diagnoseDevice(deviceId: string) {

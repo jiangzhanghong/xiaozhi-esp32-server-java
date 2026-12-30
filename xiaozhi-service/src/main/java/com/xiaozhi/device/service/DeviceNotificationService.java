@@ -1,5 +1,6 @@
 package com.xiaozhi.device.service;
 
+import com.xiaozhi.common.model.bo.DeviceBO;
 import com.xiaozhi.communication.auth.DeviceAuthService;
 import com.xiaozhi.device.dal.mysql.mapper.DeviceNotificationMapper;
 import com.xiaozhi.device.model.DeviceNotification;
@@ -17,8 +18,8 @@ public class DeviceNotificationService {
     private final DeviceAuthService auth;
 
     public boolean enqueue(String deviceId, int userId, String text, LocalDateTime dueAt) {
-        if (!auth.requiresDeviceToken(deviceId)) {
-            throw new IllegalArgumentException("主动播报需要实体设备令牌鉴权，请为两个服务配置相同密钥并移除该设备的免校验白名单");
+        if (!auth.hasDeviceKey(deviceId)) {
+            throw new IllegalArgumentException("主动播报需要为设备配置独立密钥并启用令牌鉴权");
         }
         if (text == null || text.isBlank() || text.length() > 300) {
             return false;
@@ -27,11 +28,11 @@ public class DeviceNotificationService {
         if (dueAt != null && !dueAt.isAfter(now)) {
             return false;
         }
-        return mapper.enqueue(deviceId, userId, text.strip(), dueAt == null ? now.withNano(0) : dueAt) == 1;
+        return mapper.enqueue(DeviceBO.normalizeMac(deviceId), userId, text.strip(), dueAt == null ? now.withNano(0) : dueAt) == 1;
     }
 
     public List<DeviceNotification> pending(String deviceId, int userId) {
-        return mapper.pending(deviceId, userId, DateUtils.now().minusMinutes(5));
+        return mapper.pending(DeviceBO.normalizeMac(deviceId), userId, DateUtils.now().minusMinutes(5));
     }
 
     public List<DeviceNotification> due(long cursor) {
@@ -39,16 +40,37 @@ public class DeviceNotificationService {
         return mapper.due(cursor, now.minusMinutes(5), now);
     }
 
-    /** 删除成功才能播报，取消和多节点抢占共用同一个原子条件。 */
+    /** 已有实例正在播报时不能再取消。 */
     public boolean remove(long id, String deviceId, int userId) {
-        return mapper.remove(id, deviceId, userId) == 1;
+        return mapper.remove(id, DeviceBO.normalizeMac(deviceId), userId, DateUtils.now()) == 1;
     }
 
+    // 进程崩溃时租约到期可重领，旧实例迟到的回调不能修改新实例的任务。
+    public boolean claim(long id, String claimId) {
+        LocalDateTime now = DateUtils.now();
+        return mapper.claim(id, claimId, now, now.plusMinutes(2)) == 1;
+    }
+
+    public void complete(long id, String claimId) {
+        mapper.complete(id, claimId);
+    }
+
+    public void retry(long id, String claimId) {
+        mapper.retry(id, claimId, DateUtils.now().plusSeconds(5));
+    }
+
+    // 未收到 PUBACK（包括同步异常、断线和进程退出）时，30 秒后允许重发同一编号。
     public boolean claimWake(long id) {
-        return mapper.claimWake(id, DateUtils.now()) == 1;
+        LocalDateTime now = DateUtils.now();
+        return mapper.claimWake(id, now, now.plusSeconds(30)) == 1;
+    }
+
+    public void confirmWake(long id) {
+        mapper.confirmWake(id, DateUtils.now());
     }
 
     public void expire() {
-        mapper.expire(DateUtils.now().minusMinutes(5));
+        LocalDateTime now = DateUtils.now();
+        mapper.expire(now.minusMinutes(5), now);
     }
 }

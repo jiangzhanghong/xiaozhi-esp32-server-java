@@ -38,7 +38,7 @@ const result = ref('')
 const refreshed = ref<DeviceDiagnosis>()
 const state = computed(() => (refreshed.value ?? props.device).state)
 const canSend = computed(() => user.hasPermission('system:device:api:update') &&
-  (refreshed.value ? refreshed.value.roleBound && refreshed.value.tokenRequired : !!props.device.roleId) && /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(props.device.deviceId))
+  (refreshed.value ? refreshed.value.roleBound && refreshed.value.deviceKeyConfigured : !!props.device.roleId) && /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(props.device.deviceId))
 
 async function check() {
   checking.value = true
@@ -51,7 +51,7 @@ async function check() {
     else if (current.state === DeviceState.STANDBY) result.value = 'standbyHint'
     else if (current.state !== DeviceState.ONLINE) result.value = 'offlineHint'
     else if (!current.dialogueRegistered) result.value = 'noDialogue'
-    else if (!current.tokenRequired) result.value = 'noToken'
+    else if (!current.tokenRequired || !current.deviceKeyConfigured) result.value = 'noToken'
     else result.value = 'healthy'
   } catch {
     result.value = 'getFailed'

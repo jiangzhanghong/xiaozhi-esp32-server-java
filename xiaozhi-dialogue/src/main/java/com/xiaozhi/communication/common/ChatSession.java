@@ -93,6 +93,9 @@ public abstract class ChatSession {
     @Getter
     @Setter
     private volatile boolean helloReceived;
+    @Getter
+    @Setter
+    private boolean deviceVerified;
     /** 仅下一次开口有效，停止聆听时清除未使用的许可。 */
     private final AtomicBoolean speakerConsent = new AtomicBoolean();
 

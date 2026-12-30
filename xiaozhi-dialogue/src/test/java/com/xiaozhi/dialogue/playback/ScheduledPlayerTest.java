@@ -1,6 +1,7 @@
 package com.xiaozhi.dialogue.playback;
 
 import com.xiaozhi.common.Speech;
+import com.xiaozhi.communication.common.DeviceState;
 import com.xiaozhi.communication.message.MessageSender;
 import com.xiaozhi.communication.server.websocket.WebSocketChatSession;
 import com.xiaozhi.utils.AudioUtils;
@@ -77,6 +78,22 @@ class ScheduledPlayerTest {
                 mock(WebSocketSession.class);
         lenient().when(springSession.getId()).thenReturn("s1");
         player = new ScheduledPlayer(new WebSocketChatSession(springSession), sender);
+    }
+
+    @Test
+    void notificationsReturnToIdleUnlessUserStartedListening() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            var result = player.playNotification(Flux.fromIterable(speeches(2, "提醒。")));
+            assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo(PlaybackResult.COMPLETED);
+            awaitUntil(() -> player.session.getDeviceState() == DeviceState.IDLE);
+        }
+        var input = Sinks.many().unicast().<Speech>onBackpressureBuffer();
+        player.playNotification(input.asFlux());
+        player.session.transitionTo(DeviceState.LISTENING);
+        emit(input, speeches(2, "不要覆盖聆听。"));
+        input.tryEmitComplete();
+        verify(sender, timeout(5000).times(3)).sendTtsMessage(any(), isNull(), eq("stop"));
+        assertThat(player.session.getDeviceState()).isEqualTo(DeviceState.LISTENING);
     }
 
     @AfterEach

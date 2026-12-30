@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -60,6 +61,10 @@ public abstract class Synthesizer {
     /** 单句（问候、告别、故障提示），用独立轮次避免污染当前回复 */
     public void synthesize(String text) {
         player.play(sentence(text, null, new SynthesisRound()), null);
+    }
+
+    public CompletableFuture<PlaybackResult> notifyDevice(String text) {
+        return player.playNotification(sentence(text, null, new SynthesisRound()));
     }
 
     /** 断开当前回复轮次的上游文本订阅，已入队音频由播放器负责停止 */

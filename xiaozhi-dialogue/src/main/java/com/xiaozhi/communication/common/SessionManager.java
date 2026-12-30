@@ -125,6 +125,9 @@ public class SessionManager {
      * 未绑定设备的验证码流程靠它拿设备号
      */
     public DeviceBO registerDevice(ChatSession session, String deviceId) {
+        if (DeviceBO.isMacAddress(deviceId)) {
+            deviceId = DeviceBO.normalizeMac(deviceId);
+        }
         DeviceBO device = Optional.ofNullable(deviceService.getBO(deviceId)).orElseGet(DeviceBO::new);
         device.setDeviceId(deviceId);
         device.setSessionId(session.getSessionId());
@@ -166,6 +169,9 @@ public class SessionManager {
     }
 
     public ChatSession getSessionByDeviceId(String deviceId) {
+        if (DeviceBO.isMacAddress(deviceId)) {
+            deviceId = DeviceBO.normalizeMac(deviceId);
+        }
         String sessionId = deviceIdToSessionId.get(deviceId);
         if (sessionId == null) {
             return null;

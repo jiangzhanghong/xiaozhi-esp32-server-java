@@ -3,6 +3,7 @@ package com.xiaozhi.common.model.bo;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 @Data
@@ -16,6 +17,10 @@ public class DeviceBO {
     public static final String DEVICE_STATE_OFFLINE = "0";
 
     private static final Pattern MAC_PATTERN = Pattern.compile("^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$");
+
+    public static String normalizeMac(String id) {
+        return id == null ? "" : id.trim().replace('-', ':').toLowerCase(Locale.ROOT);
+    }
 
     /** 设备 ID 是不是合法的单播 MAC 地址 */
     public static boolean isMacAddress(String deviceId) {

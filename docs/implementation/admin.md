@@ -5,7 +5,7 @@
 ## 04 用户卡片界面
 
 - `DashboardView.vue` 将设备区默认改为卡片视图，可通过右上角开关切回表格；卡片数据仍取当前登录用户的分页设备列表。
-- `DeviceStatusCard.vue` 展示设备名、设备号、角色、版本与在线状态；提供“检查连接”和“发送播报”操作。检查调用 `GET /api/device/{deviceId}/diagnosis`，按结果提示未绑定角色、待机、离线、对话服务未登记、未启用设备令牌或正常；发送播报仅对拥有 `system:device:api:update`、有角色绑定且要求令牌鉴权的 MAC 设备显示，调用 `POST /api/device/{deviceId}/notifications`（文本最多 300 字）。
+- `DeviceStatusCard.vue` 展示设备名、设备号、角色、版本与在线状态；提供“检查连接”和“发送播报”操作。检查调用 `GET /api/device/{deviceId}/diagnosis`，按结果提示未绑定角色、待机、离线、对话服务未登记、未启用设备令牌或独立密钥、正常；发送播报仅对拥有 `system:device:api:update`、有角色绑定的 MAC 设备显示，诊断确认缺少独立密钥后隐藏，调用 `POST /api/device/{deviceId}/notifications`（文本最多 300 字）。
 - 归属与诊断细节见 `communication.md` 03 与本文 23；前端测试 `src/components/device/__tests__/DeviceStatusCard.test.ts` 2 项通过，验证状态提示和播报请求。未在真实浏览器登录多用户环境验收卡片切换、移动端布局和权限隐藏效果。
 
 ## 20 按日期查看 Token、时延与活跃设备

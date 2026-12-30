@@ -14,6 +14,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CompletableFuture;
 
 /** MQTT 仅通知设备建连，正文始终由在线会话经原有 TTS 通道发送。 */
 @Slf4j
@@ -61,8 +62,18 @@ public class MqttWakePublisher {
         return client.isConnected();
     }
 
-    public void wake(String deviceId, long id) throws MqttException {
-        client.publish(topic(deviceId), payload(id), 1, false);
+    public CompletableFuture<Void> wake(String deviceId, long id) throws MqttException {
+        var ack = new CompletableFuture<Void>();
+        client.publish(topic(deviceId), payload(id), 1, false, null, new IMqttActionListener() {
+            public void onSuccess(IMqttToken token) {
+                ack.complete(null);
+            }
+
+            public void onFailure(IMqttToken token, Throwable error) {
+                ack.completeExceptionally(error);
+            }
+        });
+        return ack;
     }
 
     static String topic(String deviceId) {

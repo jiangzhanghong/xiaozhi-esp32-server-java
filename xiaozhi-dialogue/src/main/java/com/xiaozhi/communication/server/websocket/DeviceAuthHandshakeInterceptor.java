@@ -32,6 +32,8 @@ public class DeviceAuthHandshakeInterceptor implements HandshakeInterceptor {
     /** 握手属性键：本连接被判定的设备标识 */
     public static final String ATTR_DEVICE_ID = "deviceId";
 
+    public static final String ATTR_DEVICE_VERIFIED = "deviceVerified";
+
     @Resource
     private DeviceAuthService deviceAuthService;
 
@@ -50,6 +52,9 @@ public class DeviceAuthHandshakeInterceptor implements HandshakeInterceptor {
         if (WebChatDevice.isWebChat(deviceId)) {
             return verifyLogin(response, attributes, deviceId, token);
         }
+        if (DeviceBO.isMacAddress(deviceId)) {
+            deviceId = DeviceBO.normalizeMac(deviceId);
+        }
         if (!deviceAuthService.isEnabled()) {
             return accept(attributes, deviceId);
         }
@@ -64,9 +69,16 @@ public class DeviceAuthHandshakeInterceptor implements HandshakeInterceptor {
             return reject(response, "缺少token", deviceId);
         }
         if (DeviceBO.isMacAddress(deviceId)) {
-            return deviceAuthService.verifyDeviceToken(token, deviceId)
-                    ? accept(attributes, deviceId)
-                    : reject(response, "设备token无效或已过期", deviceId);
+            if (!deviceAuthService.verifyDeviceToken(token, deviceId)) {
+                return reject(response, "设备token无效或已过期", deviceId);
+            }
+            if (deviceAuthService.hasDeviceKey(deviceId)) {
+                if (!deviceAuthService.verifyDeviceKey(deviceId, request.getHeaders().getFirst("X-Device-Key"))) {
+                    return reject(response, "设备密钥校验失败", deviceId);
+                }
+                attributes.put(ATTR_DEVICE_VERIFIED, true);
+            }
+            return accept(attributes, deviceId);
         }
         return verifyLogin(response, attributes, deviceId, token);
     }

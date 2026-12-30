@@ -124,8 +124,9 @@ class DeviceAppServiceTest {
         verifyNoInteractions(roleService, dialogueServerRegistry);
         when(roleService.getBO(23)).thenReturn(new RoleBO());
         when(deviceAuthService.requiresDeviceToken(DEVICE_ID)).thenReturn(true);
+        when(deviceAuthService.hasDeviceKey(DEVICE_ID)).thenReturn(true);
         assertThat(deviceAppService.diagnose(DEVICE_ID, 42))
-                .isEqualTo(new DeviceAppService.Diagnosis("1", true, false, true));
+                .isEqualTo(new DeviceAppService.Diagnosis("1", true, false, true, true));
     }
 
     @Test

@@ -32,7 +32,7 @@ public class DeviceNotificationController {
     @AuditLog(module = "设备管理", operation = "创建语音播报")
     public ApiResponse<Void> create(@PathVariable String deviceId, @Valid @RequestBody NotificationReq req) {
         return notifications.enqueue(deviceId, CurrentUser.id(), req.text(), req.dueAt())
-            ? ApiResponse.success("已排队") : ApiResponse.badRequest("请使用本人已绑定角色且启用令牌鉴权的设备，预约时间必须在未来");
+            ? ApiResponse.success("已排队") : ApiResponse.badRequest("请使用本人已绑定角色且配置独立密钥的设备，预约时间必须在未来");
     }
 
     @GetMapping

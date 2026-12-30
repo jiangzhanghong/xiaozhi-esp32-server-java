@@ -244,10 +244,7 @@ public class ScheduledPlayer extends Player {
             log.warn("音频发送线程异常退出 - SessionId: {}", session.getSessionId(), e);
             synchronized (fluxDisposable) {
                 if (generation.get() == myGeneration) {
-                    running = false;
-                    setPlaying(false);
-                    resetTimeline();
-                    settleAll(PlaybackResult.STOPPED);
+                    stop();
                 }
             }
         }

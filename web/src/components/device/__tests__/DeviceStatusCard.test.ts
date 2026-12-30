@@ -40,7 +40,7 @@ describe('DeviceStatusCard', () => {
   it('shows actionable hints for the current device state', async () => {
     const wrapper = mountCard()
     api.diagnoseDevice.mockResolvedValueOnce({ code: 200, data: {
-      state: '1', roleBound: true, dialogueRegistered: false, tokenRequired: true,
+      state: '1', roleBound: true, dialogueRegistered: false, tokenRequired: true, deviceKeyConfigured: true,
     } })
     await wrapper.findAll('button').find(b => b.text() === 'dashboard.check')!.trigger('click')
     await flushPromises()
@@ -48,11 +48,19 @@ describe('DeviceStatusCard', () => {
     expect(wrapper.get('.hint').text()).toBe('dashboard.noDialogue')
 
     api.diagnoseDevice.mockResolvedValueOnce({ code: 200, data: {
-      state: '1', roleBound: true, dialogueRegistered: true, tokenRequired: true,
+      state: '1', roleBound: true, dialogueRegistered: true, tokenRequired: true, deviceKeyConfigured: true,
     } })
     await wrapper.findAll('button').find(b => b.text() === 'dashboard.check')!.trigger('click')
     await flushPromises()
     expect(wrapper.get('.hint').text()).toBe('dashboard.healthy')
+
+    api.diagnoseDevice.mockResolvedValueOnce({ code: 200, data: {
+      state: '1', roleBound: true, dialogueRegistered: true, tokenRequired: true, deviceKeyConfigured: false,
+    } })
+    await wrapper.findAll('button').find(b => b.text() === 'dashboard.check')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.hint').text()).toBe('dashboard.noToken')
+    expect(wrapper.text()).not.toContain('dashboard.broadcast')
   })
 
   it('queues a broadcast only for an owned, token-checked device with text', async () => {

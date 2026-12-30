@@ -12,9 +12,14 @@ import org.springframework.util.StringUtils;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -41,6 +46,10 @@ public class DeviceAuthService {
     @Value("${xiaozhi.device-auth.allowed-devices:}")
     private String allowedDevicesConfig;
 
+    @Value("${xiaozhi.device-auth.key-hashes:}")
+    private String keyHashesConfig;
+
+    private final Map<String, byte[]> keyHashes = new HashMap<>();
     private Set<String> allowedDevices = Set.of();
 
     /** 视觉 token 必须始终可签发；未配置 secret 时退化为进程内随机密钥 */
@@ -56,8 +65,19 @@ public class DeviceAuthService {
             allowedDevices = Arrays.stream(allowedDevicesConfig.split(","))
                     .map(String::trim)
                     .filter(StringUtils::hasText)
-                    .map(s -> s.toLowerCase(Locale.ROOT))
+                    .map(DeviceAuthService::normalize)
                     .collect(Collectors.toSet());
+        }
+        if (StringUtils.hasText(keyHashesConfig)) {
+            for (String entry : keyHashesConfig.split(",")) {
+                String[] pair = entry.trim().split("=", 2);
+                String mac = DeviceBO.normalizeMac(pair[0]);
+                if (pair.length != 2 || !requiresDeviceToken(mac)
+                        || !pair[1].matches("[a-fA-F0-9]{64}")
+                        || keyHashes.putIfAbsent(mac, HexFormat.of().parseHex(pair[1])) != null) {
+                    throw new IllegalArgumentException("请检查设备密钥摘要、MAC、令牌鉴权配置和免检名单");
+                }
+            }
         }
     }
 
@@ -68,12 +88,29 @@ public class DeviceAuthService {
 
     /** 白名单设备免 token 接入 */
     public boolean isAllowedDevice(String deviceId) {
-        return deviceId != null && allowedDevices.contains(deviceId.toLowerCase(Locale.ROOT));
+        return deviceId != null && allowedDevices.contains(normalize(deviceId));
     }
 
-    /** 主动播报和说话人识别只能用于实际校验了设备令牌的实体连接。 */
     public boolean requiresDeviceToken(String deviceId) {
         return isEnabled() && DeviceBO.isMacAddress(deviceId) && !isAllowedDevice(deviceId);
+    }
+
+    /** 只表示已配置，在线身份以握手时的校验结果为准。 */
+    public boolean hasDeviceKey(String deviceId) {
+        return keyHashes.containsKey(DeviceBO.normalizeMac(deviceId));
+    }
+
+    public boolean verifyDeviceKey(String deviceId, String key) {
+        byte[] expected = keyHashes.get(DeviceBO.normalizeMac(deviceId));
+        if (expected == null || key == null || !key.matches("[a-f0-9]{64}")) {
+            return false;
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.US_ASCII));
+            return MessageDigest.isEqual(expected, digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** 未配置 secret 时返回空串（保持 OTA 原有行为） */
@@ -164,6 +201,6 @@ public class DeviceAuthService {
     }
 
     private static String normalize(String deviceId) {
-        return deviceId.trim().toLowerCase(Locale.ROOT);
+        return DeviceBO.isMacAddress(deviceId) ? DeviceBO.normalizeMac(deviceId) : deviceId.trim().toLowerCase(Locale.ROOT);
     }
 }

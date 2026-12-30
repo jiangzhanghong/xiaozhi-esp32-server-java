@@ -746,7 +746,7 @@ export default {
 
   dashboard: {
     noDialogue: 'Check the dialogue service and Redis registration',
-    noToken: 'Online. Enable device token checks and remove this device from the bypass list for announcements',
+    noToken: 'Online. Enable device token checks and configure a per-device key for announcements',
     week: 'Last seven days',
     messageCount: 'Messages',
     latency: 'Avg. TTFT',

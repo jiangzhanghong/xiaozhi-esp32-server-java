@@ -86,15 +86,18 @@ public class FirmwareService {
             return Map.of();
         }
         LocalDateTime now = DateUtils.now();
+        // 重启后的首次上报可能已跨入下一个窗口，先独立确认最近下发的同版固件。
+        db.sql("""
+            UPDATE sys_device_firmware SET reportedAt = COALESCE(reportedAt, ?)
+            WHERE userId = ? AND deviceId = ? AND BINARY board = ? AND BINARY version = ?
+              AND offeredAt IS NOT NULL
+            ORDER BY startsAt DESC LIMIT 1
+            """).params(now, device.getUserId(), device.getDeviceId(), req.getType(), req.getVersion()).update();
         Release release = db.sql("""
             SELECT id, board, version, startsAt, endsAt, offeredAt, reportedAt FROM sys_device_firmware
-            WHERE userId = ? AND deviceId = ? AND startsAt <= ? ORDER BY startsAt DESC LIMIT 1 FOR UPDATE
-            """).params(device.getUserId(), device.getDeviceId(), now).query(Release.class).optional().orElse(null);
+            WHERE userId = ? AND deviceId = ? AND startsAt <= ? AND endsAt > ? LIMIT 1 FOR UPDATE
+            """).params(device.getUserId(), device.getDeviceId(), now, now).query(Release.class).optional().orElse(null);
         if (release == null || release.reportedAt() != null || !release.board().equals(req.getType())) {
-            return Map.of();
-        }
-        if (release.version().equals(req.getVersion()) && release.offeredAt() != null) {
-            db.sql("UPDATE sys_device_firmware SET reportedAt = ? WHERE id = ?").params(now, release.id()).update();
             return Map.of();
         }
         if (!eligible(release, req.getVersion(), now)) {

@@ -53,7 +53,14 @@ class FirmwareDatabaseTest {
             var sent = service.history(42, one).getFirst();
             assertThat(sent.offeredAt()).isNotNull();
             assertThat(sent.reportedAt()).isNull();
+            db.update("UPDATE sys_device_firmware SET endsAt = ? WHERE id = ?", now, sent.id());
+            service.schedule(42, new FirmwareReq(List.of(one), "test", "3.0.0", now, now.plusHours(1), 1, 10));
             report.setVersion("2.0.0");
+            assertThat(service.offer(device, report)).containsEntry("version", "3.0.0");
+            var history = service.history(42, one);
+            assertThat(history.getLast().reportedAt()).isNotNull();
+            assertThat(history.getFirst().reportedAt()).isNull();
+            report.setVersion("3.0.0");
             assertThat(service.offer(device, report)).isEmpty();
             assertThat(service.history(42, one).getFirst().reportedAt()).isNotNull();
         });

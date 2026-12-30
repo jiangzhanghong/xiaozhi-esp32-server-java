@@ -20,6 +20,7 @@ x-app-environment: &app-environment
   HOST_IP: ${HOST_IP:-}
   # 设备接入鉴权密钥，留空等于不设防
   XIAOZHI_DEVICE_AUTH_SECRET: ${XIAOZHI_DEVICE_AUTH_SECRET:-}
+  XIAOZHI_DEVICE_AUTH_KEY_HASHES: ${XIAOZHI_DEVICE_AUTH_KEY_HASHES:-}
   # 可信反向代理，留空时只认 TCP 对端地址、不采信 X-Forwarded-For。
   # 自带的 web 容器就是 nginx，不配的话全站匿名限流会共用网关那一份额度：
   # 几十人同时登录，第 11 个人起就被限流，而日志里只看得到 172.x 的容器地址。

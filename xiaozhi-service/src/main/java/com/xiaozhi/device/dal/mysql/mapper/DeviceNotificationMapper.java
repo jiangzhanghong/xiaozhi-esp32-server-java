@@ -21,7 +21,7 @@ public interface DeviceNotificationMapper {
 
     @Select("""
         SELECT id, deviceId, userId, content, dueAt, wakeAt FROM sys_device_notification
-        WHERE deviceId = #{deviceId} AND userId = #{userId} AND dueAt >= #{since}
+        WHERE deviceId = #{deviceId} AND userId = #{userId} AND dueAt >= #{since} AND attempts < 3 AND claimId IS NULL
         ORDER BY dueAt, id LIMIT 100
         """)
     List<DeviceNotification> pending(String deviceId, int userId, LocalDateTime since);
@@ -29,6 +29,7 @@ public interface DeviceNotificationMapper {
     @Select("""
         SELECT id, deviceId, userId, content, dueAt, wakeAt FROM sys_device_notification
         WHERE dueAt BETWEEN #{since} AND #{now} AND id > #{cursor}
+        AND attempts < 3 AND (retryAt IS NULL OR retryAt <= #{now})
         ORDER BY id LIMIT 100
         """)
     List<DeviceNotification> due(long cursor, LocalDateTime since, LocalDateTime now);
@@ -37,16 +38,39 @@ public interface DeviceNotificationMapper {
         DELETE n FROM sys_device_notification n JOIN sys_device d
           ON d.deviceId = n.deviceId AND d.userId = n.userId
         WHERE n.id = #{id} AND n.userId = #{userId} AND n.deviceId = #{deviceId}
+          AND (n.claimId IS NULL OR n.retryAt <= #{now})
         """)
-    int remove(long id, String deviceId, int userId);
+    int remove(long id, String deviceId, int userId, LocalDateTime now);
 
     @Update("""
         UPDATE sys_device_notification n JOIN sys_device d
           ON d.deviceId = n.deviceId AND d.userId = n.userId
-        SET n.wakeAt = #{now} WHERE n.id = #{id} AND n.wakeAt IS NULL
+        SET n.claimId = #{claimId}, n.retryAt = #{until}, n.attempts = n.attempts + 1
+        WHERE n.id = #{id} AND n.attempts < 3 AND d.roleId IS NOT NULL
+          AND (n.retryAt IS NULL OR n.retryAt <= #{now})
         """)
-    int claimWake(long id, LocalDateTime now);
+    int claim(long id, String claimId, LocalDateTime now, LocalDateTime until);
 
-    @Delete("DELETE FROM sys_device_notification WHERE dueAt < #{since} LIMIT 1000")
-    int expire(LocalDateTime since);
+    @Delete("DELETE FROM sys_device_notification WHERE id = #{id} AND claimId = #{claimId}")
+    int complete(long id, String claimId);
+
+    @Update("""
+        UPDATE sys_device_notification SET claimId = NULL, retryAt = #{retryAt}
+        WHERE id = #{id} AND claimId = #{claimId}
+        """)
+    int retry(long id, String claimId, LocalDateTime retryAt);
+
+    @Update("""
+        UPDATE sys_device_notification n JOIN sys_device d
+          ON d.deviceId = n.deviceId AND d.userId = n.userId
+        SET n.wakeRetryAt = #{until} WHERE n.id = #{id} AND n.wakeAt IS NULL
+          AND (n.wakeRetryAt IS NULL OR n.wakeRetryAt <= #{now})
+        """)
+    int claimWake(long id, LocalDateTime now, LocalDateTime until);
+
+    @Update("UPDATE sys_device_notification SET wakeAt = #{now} WHERE id = #{id} AND wakeAt IS NULL")
+    int confirmWake(long id, LocalDateTime now);
+
+    @Delete("DELETE FROM sys_device_notification WHERE dueAt < #{since} AND (claimId IS NULL OR retryAt <= #{now}) LIMIT 1000")
+    int expire(LocalDateTime since, LocalDateTime now);
 }
